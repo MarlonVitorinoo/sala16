@@ -28,6 +28,25 @@ Cinema privado no navegador: qualquer pessoa da sala pode compartilhar a própri
 - Salas 1, 2, 3… até 12 aparecem quando mais de uma pessoa transmite; clicar troca a tela exibida no cinema e no foco.
 - Sem cadastro, sem instalação e sem catálogo público de salas.
 
+## 📱 Aplicativo Android (APK)
+
+Baixe o APK mais recente na aba **[Releases](https://github.com/MarlonVitorinoo/sala16/releases/latest)**.
+
+- Versão atual: **1.4** (release assinado)
+- Requisitos: **Android 10+** (testado no Moto G15 / Android 15)
+- SHA-256: `D0F8C55D6C0249C54D9779861FF173F5F90D5CB987502496B97BF2305697E820`
+
+### Instalação
+1. Baixe o `Sala16-1.4.apk` na release.
+2. Permita instalar de fontes desconhecidas para o navegador/app de arquivos.
+3. O Android/Google Play Protect pode avisar que o app não é verificado porque o APK não vem da Play Store. Toque em **Instalar mesmo assim** e, se aparecer, em **Manter app**.
+4. Abra o Sala 16, entre na sala e inicie a transmissão. Aceite a captura de tela e a isenção de bateria.
+5. Em **Ajustes → Apps → Sala 16 → Bateria**, escolha **Sem restrições** (na Motorola: **Bateria → Otimização de bateria → Todos os apps → Sala 16 → Não otimizar**).
+
+O aviso do Play Protect é esperado para qualquer APK fora da Play Store; ele não indica um problema no app. Este APK é assinado em release e não é uma build de depuração.
+
+> Se você instalou a versão de teste 1.3 (debug), desinstale antes de instalar esta. A assinatura é diferente.
+
 ## Rodar localmente
 
 ```bash
