@@ -37,7 +37,7 @@ export function Setup({ mode, initialRoomId, serverError, onBack, onEnter }: Pro
     if (mode === 'join') {
       const parsed = parseRoomInput(roomInput)
       if (!parsed || !isCompleteRoomId(parsed)) {
-        setError('Cole o link completo da sala. Ele termina com ~ e o código do host.')
+        setError('Cole o link completo ou o código da sala. Ele termina com ~ e a chave do host.')
         return
       }
       roomId = parsed
@@ -153,17 +153,17 @@ export function Setup({ mode, initialRoomId, serverError, onBack, onEnter }: Pro
 
             {mode === 'join' && (
               <label className="field">
-                <span className="field-label">LINK DA SALA</span>
+                <span className="field-label">LINK OU CÓDIGO DA SALA</span>
                 <input
                   className="text-input"
                   value={roomInput}
                   onChange={(event) => setRoomInput(event.target.value)}
-                  placeholder="https://.../#/sala/ABCD2345~..."
+                  placeholder="Cole o link ou o código (ex.: ABCD2345~...)"
                   autoComplete="off"
                   spellCheck={false}
                 />
                 <span className="field-hint">
-                  Cole o link completo que o host enviou. Ele inclui o código do host depois do ~.
+                  O código completo inclui a parte depois do ~. Ele é único e gerado pelo host.
                 </span>
               </label>
             )}

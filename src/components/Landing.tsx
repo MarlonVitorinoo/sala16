@@ -115,7 +115,7 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
         <div className="header-actions">
           <button type="button" className="pbtn pbtn--ghost" onClick={onJoin}>
             <img className="btn-icon" src={uiIcons.link} alt="" />
-            Entrar com link
+            Entrar com código
           </button>
           <button type="button" className="pbtn pbtn--gold" onClick={onCreate}>
             <img className="btn-icon" src={uiIcons.play} alt="" />
@@ -150,7 +150,7 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
               </button>
               <button type="button" className="pbtn pbtn--big" onClick={onJoin}>
                 <img className="btn-icon" src={uiIcons.link} alt="" />
-                Tenho um link
+                Tenho um código
               </button>
             </div>
             <ul className="hero-facts" aria-label="Destaques">
@@ -200,7 +200,7 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
                 <h2>Crie a sala</h2>
               </>
             )}
-            <p>Escolha seu nome e personagem. Você recebe um link privado para chamar a galera.</p>
+            <p>Escolha seu nome e personagem. Você recebe um link e um código privado para chamar a galera.</p>
           </article>
           <article className="feature-card panel">
             {christmas ? (
@@ -263,7 +263,7 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
                 <img className="why-icon" src={uiIcons.noAccount} alt="" />
                 Sem conta
               </strong>
-              <span>Quem assiste só abre o link. Nada de cadastro, download ou login.</span>
+              <span>Quem assiste só abre o link ou digita o código. Nada de cadastro, download ou login.</span>
             </div>
             <div>
               <strong>

@@ -216,7 +216,8 @@ img {
 .character-option:focus-visible,
 .quality-option:focus-visible,
 .seat-choice:focus-visible,
-.room-chip:focus-visible {
+.room-chip:focus-visible,
+.room-chip-code-copy:focus-visible {
   outline: 3px solid var(--teal);
   outline-offset: 2px;
 }
@@ -1106,6 +1107,23 @@ img {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.room-chip-code-copy {
+  padding: 4px 8px;
+  border: 2px solid var(--line);
+  background: #120b1d;
+  color: var(--gold);
+  font-size: 13px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.room-chip-code-copy:hover {
+  border-color: var(--gold);
+  background: #1a1028;
+}
 .topbar-meta {
   display: flex;
   align-items: center;
@@ -1976,6 +1994,11 @@ img {
   }
   .room-chip-copy {
     display: none;
+  }
+  .room-chip-code-copy {
+    padding: 2px 5px;
+    font-size: 12px;
+    letter-spacing: 0.5px;
   }
   .topbar-meta {
     order: 3;

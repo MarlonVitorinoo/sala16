@@ -73,7 +73,7 @@ export function Cinema({ session, onLeave }: Props) {
       name: 'Sistema',
       color: '#f2c14e',
       text: session.isHost
-        ? 'Sala criada. Copie o link, chame a galera e coloque a tela na tela.'
+        ? 'Sala criada. Copie o link ou o código, chame a galera e coloque a tela na tela.'
         : 'Você entrou na sala. Escolha um lugar e bom filme.',
       at: Date.now(),
       system: true,
@@ -410,26 +410,46 @@ export function Cinema({ session, onLeave }: Props) {
 
   const areHost = session.isHost
 
-  const copyLink = async () => {
-    const url = inviteUrl(session.self.roomId)
+  const copyText = async (text: string): Promise<boolean> => {
     try {
-      await navigator.clipboard.writeText(url)
-      pushToast('Link copiado. Mande para a galera!', 'success')
+      await navigator.clipboard.writeText(text)
+      return true
     } catch {
       const textarea = document.createElement('textarea')
-      textarea.value = url
+      textarea.value = text
       textarea.style.position = 'fixed'
       textarea.style.opacity = '0'
       document.body.appendChild(textarea)
       textarea.select()
       try {
         document.execCommand('copy')
-        pushToast('Link copiado. Mande para a galera!', 'success')
+        return true
       } catch {
-        pushToast('Não foi possível copiar. Selecione o link na barra de endereço.', 'warn')
+        return false
+      } finally {
+        textarea.remove()
       }
-      textarea.remove()
     }
+  }
+
+  const copyLink = async () => {
+    const copied = await copyText(inviteUrl(session.self.roomId))
+    pushToast(
+      copied
+        ? 'Link copiado. Mande para a galera!'
+        : 'Não foi possível copiar. Selecione o link na barra de endereço.',
+      copied ? 'success' : 'warn',
+    )
+  }
+
+  const copyCode = async () => {
+    const copied = await copyText(session.self.roomId)
+    pushToast(
+      copied
+        ? 'Código copiado. Quem for entrar, use o link ou o código.'
+        : 'Não foi possível copiar. Use o botão "copiar link" ou copie da barra de endereço.',
+      copied ? 'success' : 'warn',
+    )
   }
 
   const startShare = async () => {
@@ -532,10 +552,23 @@ export function Cinema({ session, onLeave }: Props) {
           </span>
         </div>
 
-        <button type="button" className="room-chip" onClick={() => void copyLink()} title="Copiar link da sala">
+        <button
+          type="button"
+          className="room-chip"
+          onClick={() => void copyLink()}
+          title={`Copiar link da sala. Código: ${session.self.roomId}`}
+        >
           <span className="room-chip-label">SALA</span>
           <span className="room-chip-code">{session.baseRoomId}</span>
           <span className="room-chip-copy">copiar link</span>
+        </button>
+        <button
+          type="button"
+          className="room-chip-code-copy"
+          onClick={() => void copyCode()}
+          title="Copiar código da sala"
+        >
+          código
         </button>
 
         <div className="topbar-meta">

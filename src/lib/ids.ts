@@ -37,34 +37,55 @@ export function inviteUrl(roomId: string): string {
   return `${base}#/sala/${encodeURIComponent(roomId)}`
 }
 
+const BASE_PATTERN = '[A-Za-z0-9]{6,12}'
+const HOST_PATTERN = '[A-Za-z0-9]{10,30}'
+
+const TILDE_ROOM_ID = new RegExp(`^(${BASE_PATTERN})\\s*~\\s*(${HOST_PATTERN})$`)
+const FLEXIBLE_ROOM_ID = new RegExp(`^(${BASE_PATTERN})\\s*[-\\s]\\s*([A-Za-z0-9]{22})$`)
+const BASE_ONLY = new RegExp(`^${BASE_PATTERN}$`)
+const COMPLETE_ROOM_ID = /^[A-Z0-9]{6,12}~[A-Za-z0-9]{10,30}$/
+
 /**
- * Accepts a full invite URL, a raw room id (with the `~host` suffix), or a
- * base room code. The base code alone cannot join an admin room, so callers
- * should explain that the full link is needed.
+ * Normaliza um código já extraído do link. A base vira maiúsculas, mas a
+ * chave do host preserva o case porque o Trystero usa base62 case-sensitive.
+ */
+function normalizeRoomId(value: string): string | null {
+  const match = value.match(TILDE_ROOM_ID)
+  if (match) return `${match[1].toUpperCase()}~${match[2]}`
+
+  // Quem digita pode trocar o ~ por - ou espaço. A chave do host continua
+  // tendo os 22 caracteres gerados pelo Trystero.
+  const flexible = value.match(FLEXIBLE_ROOM_ID)
+  if (flexible) return `${flexible[1].toUpperCase()}~${flexible[2]}`
+
+  if (BASE_ONLY.test(value)) return value.toUpperCase()
+
+  return null
+}
+
+/**
+ * Accepts a full invite URL, a hash, a raw room id (with the `~host` suffix),
+ * or a base room code. The base code alone cannot join an admin room, so
+ * callers should explain that the full link is needed.
  */
 export function parseRoomInput(input: string): string | null {
   const value = input.trim()
   if (!value) return null
+
   const hashMatch = value.match(/#\/sala\/(.+)$/)
   if (hashMatch) {
     try {
-      return decodeURIComponent(hashMatch[1])
+      return normalizeRoomId(decodeURIComponent(hashMatch[1]).trim())
     } catch {
       return null
     }
   }
-  if (value.startsWith('#/sala/')) {
-    try {
-      return decodeURIComponent(value.slice('#/sala/'.length))
-    } catch {
-      return null
-    }
-  }
-  return value
+
+  return normalizeRoomId(value)
 }
 
 export function isCompleteRoomId(roomId: string): boolean {
-  return /^[A-Z0-9]{6,12}~[A-Za-z0-9]{10,30}$/.test(roomId)
+  return COMPLETE_ROOM_ID.test(roomId)
 }
 
 export function baseRoomId(roomId: string): string {

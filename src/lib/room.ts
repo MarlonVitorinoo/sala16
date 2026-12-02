@@ -1,4 +1,11 @@
-import { joinRoom, roles, getRelaySockets } from 'trystero'
+import {
+  createUserIdentity,
+  exportUserIdentity,
+  getRelaySockets,
+  importUserIdentity,
+  joinRoom,
+  roles,
+} from 'trystero'
 import type {
   JsonValue,
   Room,
@@ -7,6 +14,7 @@ import type {
   RolesPluginApi,
   SelfInfo,
   SharedState,
+  UserIdentityConfig,
   UserState,
 } from 'trystero'
 import { APP_ID, MAX_USERS, QUALITY_PRESETS, REACTION_COOLDOWN_MS } from '../config'
@@ -65,6 +73,58 @@ const INITIAL_ROOM_STATE: RoomState = {
 }
 
 const SEAT_RECONCILE_MS = 10_000
+
+const HOST_ROOM_KEY = 'sala16/host-room'
+const GUEST_IDENTITY_KEY = 'sala16/guest-identity'
+
+function readSession(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeSession(key: string, value: string): void {
+  try {
+    sessionStorage.setItem(key, value)
+  } catch {
+    // Contexto privado/embutido pode bloquear o sessionStorage.
+  }
+}
+
+function clearSession(key: string): void {
+  try {
+    sessionStorage.removeItem(key)
+  } catch {
+    // idem
+  }
+}
+
+/**
+ * Convidados usam uma identidade por aba. O default 'local' do Trystero é
+ * compartilhado por todas as abas do mesmo perfil, então abrir o convite na
+ * segunda aba entraria como o mesmo usuário (1/12). A chave fica em
+ * sessionStorage: sobrevive a reload na mesma aba e não vaza para outra aba.
+ */
+async function guestIdentity(): Promise<UserIdentityConfig> {
+  const stored = readSession(GUEST_IDENTITY_KEY)
+  if (stored) {
+    try {
+      return await importUserIdentity(stored)
+    } catch {
+      clearSession(GUEST_IDENTITY_KEY)
+    }
+  }
+  try {
+    const identity = await createUserIdentity()
+    writeSession(GUEST_IDENTITY_KEY, exportUserIdentity(identity))
+    return identity
+  } catch {
+    // Sem WebCrypto/sessionStorage, cai para efêmero em memória.
+    return 'none'
+  }
+}
 
 function normalizeProfile(profile: Profile): Profile {
   return {
@@ -217,6 +277,14 @@ export class SalaSession {
     const iceServers = await resolveIceServers()
     const turnConfigured = hasTurnServer(iceServers)
 
+    // Um reload do host entra por 'join' por causa do hash, mas mantém a
+    // identidade persistente e o papel de admin. Convidados ganham uma
+    // identidade própria por aba.
+    const isHostReload =
+      options.mode === 'join' && readSession(HOST_ROOM_KEY) === setup.roomId
+    const identity =
+      options.mode === 'join' && !isHostReload ? await guestIdentity() : undefined
+
     const relayConfig = { redundancy: 8, warnOnRelayFailure: false }
     const room = joinRoom(
       {
@@ -226,12 +294,25 @@ export class SalaSession {
         use: setup.plugins,
         turnConfig: iceServers.length > 0 ? iceServers : undefined,
         relayConfig,
+        ...(identity ? { identity } : {}),
       },
       setup.roomId,
     ) as SalaRoom
 
     await room.ready
     const self = await room.getSelf()
+
+    if (options.mode === 'create') writeSession(HOST_ROOM_KEY, self.roomId)
+
+    // Rede de segurança: se um convidado ainda terminou como admin (ex.:
+    // identidade compartilhada pelo navegador), não finge que conectou.
+    if (options.mode === 'join' && !isHostReload && self.isAdmin) {
+      await room.leave().catch(() => undefined)
+      throw new Error(
+        'Este navegador já é o host desta sala. Abra o link ou o código em outra aba anônima, outro navegador ou outro dispositivo.',
+      )
+    }
+
     const profile = normalizeProfile({ ...options.profile, joinedAt: Date.now() })
 
     const profileState = room.makeUserState<Profile>('profile', profile, {
