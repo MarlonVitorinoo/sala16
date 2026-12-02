@@ -1,5 +1,7 @@
 # SALA 16
 
+**No ar:** https://marlonvitorinoo.github.io/sala16/
+
 Cinema privado no navegador: o host compartilha a tela com áudio, cada pessoa escolhe um personagem e um assento, e todos assistem juntos na tela grande.
 
 **Criado por Marlon Vitorino.**
