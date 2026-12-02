@@ -61,6 +61,8 @@ O modo **Filme/Trabalho** usa `maintain-resolution`: o Chrome segura a resoluç�
 
 O host vê a captura real (ex.: `1920×1080 · 60fps`) e cada convidado vê no rodapé o que está chegando (ex.: `recebendo 1920×1080 · 60fps`). Se esse número vier menor que 1280 px, o Chrome reduziu a transmissão por falta de banda — nesse caso, use cabo, feche downloads ou diminua o preset.
 
+No modo foco, o selo mostra `ampliado` quando o monitor do espectador tem mais pixels que o stream. Isso é física, não bug: 1080p num monitor 4K é esticado. A única forma de ganhar nitidez real nesse caso é o host transmitir em 4K — o que exige uma tela 4K e upload forte.
+
 O **4K** só sai em 4K se você compartilhar uma tela 4K e tiver upload de sobra. Como o vídeo é P2P em malha, o host envia uma cópia para cada pessoa: 4K funciona bem com 1 ou 2 espectadores; em salas cheias, 1080p60 é mais realista.
 
 ## Deploy no GitHub Pages

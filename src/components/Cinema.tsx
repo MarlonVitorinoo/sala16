@@ -419,7 +419,7 @@ export function Cinema({ session, onLeave }: Props) {
     const seatIndex = roomState.seats[burst.userId]
     const seat = seatIndex !== undefined ? seatByIndex(seatIndex) : null
     const left = seat ? (seat.x / 480) * 100 : 50
-    const top = seat ? ((seat.y - seat.charH - 24) / 270) * 100 : 70
+    const top = seat ? ((seat.y - seat.charH - 44) / 270) * 100 : 70
     const style = {
       left: `${left}%`,
       top: `${top}%`,
@@ -754,10 +754,11 @@ export function Cinema({ session, onLeave }: Props) {
 
             <p className="tiny muted">
               Todos os modos transmitem a 60fps e seguram a resolução cheia. O cinema escurece
-              durante a transmissão e, no modo foco, o app pede ao host a qualidade máxima. O 4K
-              só sai em 4K se a tela compartilhada for 4K — em malha P2P, use com 1 ou 2 pessoas.
-              Conteúdo com DRM (Netflix, Disney+, etc.) pode aparecer preto: o navegador bloqueia
-              a captura. O selo no rodapé mostra a resolução real que está chegando.
+              durante a transmissão e, no modo foco, o app pede ao host a qualidade máxima. Em
+              tela cheia a imagem só ocupa o monitor: se o monitor do espectador tiver mais pixels
+              que o stream, o app mostra “ampliado” e só o modo 4K resolve. O 4K só sai em 4K se a
+              tela compartilhada for 4K — em malha P2P, use com 1 ou 2 pessoas. Conteúdo com DRM
+              (Netflix, Disney+, etc.) pode aparecer preto: o navegador bloqueia a captura.
             </p>
 
             <div className="modal-actions">

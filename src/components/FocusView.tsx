@@ -36,7 +36,19 @@ export function FocusView({
   const [controlsVisible, setControlsVisible] = useState(true)
   const [needsSound, setNeedsSound] = useState(false)
   const [videoStats, setVideoStats] = useState<{ width: number; height: number; fps: number } | null>(null)
+  const [displayWidth, setDisplayWidth] = useState(0)
   const hasAudio = stream.getAudioTracks().length > 0
+
+  useEffect(() => {
+    const update = () => setDisplayWidth(Math.round(window.screen.width * window.devicePixelRatio))
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+
+  const upscaled = Boolean(
+    videoStats && videoStats.width > 0 && displayWidth > videoStats.width * 1.15,
+  )
 
   useEffect(() => {
     const video = videoRef.current as
@@ -128,11 +140,16 @@ export function FocusView({
         <div className="focus-audio">
           {videoStats && videoStats.width > 0 && (
             <span
-              className={`focus-quality ${videoStats.width < 1280 ? 'is-low' : ''}`}
-              title="Resolução e taxa que estão chegando"
+              className={`focus-quality ${videoStats.width < 1280 ? 'is-low' : ''} ${upscaled ? 'is-upscaled' : ''}`}
+              title={
+                upscaled
+                  ? `Seu monitor tem ${displayWidth}px de largura; o stream chega em ${videoStats.width}px e é ampliado`
+                  : 'Resolução e taxa que estão chegando'
+              }
             >
               {videoStats.width}×{videoStats.height}
               {videoStats.fps > 0 ? ` · ${videoStats.fps}fps` : ''}
+              {upscaled ? ' · ampliado' : ''}
             </span>
           )}
           {isHost && (
@@ -186,7 +203,14 @@ export function FocusView({
       )}
 
       <footer className="focus-bottom">
-        <span>Você está na poltrona. Clique em “Tela cheia” para ocupar o monitor inteiro.</span>
+        {upscaled ? (
+          <span>
+            Seu monitor tem mais pixels que a transmissão ({videoStats?.width}×{videoStats?.height}).
+            Para ficar nítido em tela cheia, peça ao host para transmitir no modo 4K.
+          </span>
+        ) : (
+          <span>Você está na poltrona. Clique em “Tela cheia” para ocupar o monitor inteiro.</span>
+        )}
       </footer>
     </div>
   )

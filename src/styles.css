@@ -1160,22 +1160,25 @@ img {
 .reaction-layer {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: 30;
   pointer-events: none;
   overflow: hidden;
 }
 .reaction-float {
   position: absolute;
   transform: translate(-50%, -50%);
-  font-size: clamp(18px, 2.4vw, 34px);
-  filter: drop-shadow(2px 2px 0 #000);
-  animation: reaction-rise 3.2s ease-out forwards;
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', sans-serif;
+  font-size: clamp(28px, 3.6vw, 52px);
+  line-height: 1;
+  filter: drop-shadow(0 0 7px rgba(255, 255, 255, 0.3)) drop-shadow(3px 3px 0 #000);
+  animation: reaction-rise 3.6s cubic-bezier(0.2, 0.72, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 @keyframes reaction-rise {
-  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.5); }
-  12% { opacity: 1; transform: translate(-50%, 0) scale(1.2); }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--drift)), -120px) scale(0.9); }
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.4) rotate(-8deg); }
+  10% { opacity: 1; transform: translate(-50%, -8px) scale(1.15) rotate(4deg); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--drift)), -180px) scale(0.85) rotate(-4deg); }
 }
 
 .control-strip {
@@ -1202,7 +1205,8 @@ img {
   padding: 0;
   border: 2px solid transparent;
   background: transparent;
-  font-size: 22px;
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', sans-serif;
+  font-size: 24px;
   line-height: 1;
   cursor: pointer;
   transition: transform 90ms ease, border-color 120ms ease, background 120ms ease;
@@ -1634,7 +1638,8 @@ img {
   font-size: 13px;
   white-space: nowrap;
 }
-.focus-quality.is-low {
+.focus-quality.is-low,
+.focus-quality.is-upscaled {
   border-color: var(--gold-dark);
   color: var(--gold);
 }

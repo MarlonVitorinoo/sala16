@@ -124,7 +124,7 @@ export const QUALITY_PRESETS: Record<Quality, QualityPreset> = {
 }
 
 export const REACTION_EMOJIS = ['🍿', '😂', '😱', '❤️', '👏', '🔥'] as const
-export const REACTION_COOLDOWN_MS = 1200
+export const REACTION_COOLDOWN_MS = 300
 
 /**
  * TURN is intentionally not configured by default. A dead or unreachable TURN
