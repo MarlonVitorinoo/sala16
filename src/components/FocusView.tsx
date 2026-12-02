@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from 'react'
+import { AvatarPortrait } from './AvatarPreview'
+import type { AvatarConfig } from '../types'
+
+type Props = {
+  stream: MediaStream
+  avatar: AvatarConfig
+  name: string
+  fullscreen: boolean
+  muted: boolean
+  volume: number
+  isHost: boolean
+  onClose: () => void
+  onToggleFullscreen: () => void
+  onToggleMute: () => void
+  onVolume: (value: number) => void
+  onStopShare: () => void
+}
+
+export function FocusView({
+  stream,
+  avatar,
+  name,
+  fullscreen,
+  muted,
+  volume,
+  isHost,
+  onClose,
+  onToggleFullscreen,
+  onToggleMute,
+  onVolume,
+  onStopShare,
+}: Props) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const hideTimer = useRef<number | null>(null)
+  const [controlsVisible, setControlsVisible] = useState(true)
+  const [needsSound, setNeedsSound] = useState(false)
+  const hasAudio = stream.getAudioTracks().length > 0
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    video.srcObject = stream
+    video.muted = muted
+    video.volume = Math.max(0, Math.min(1, volume))
+    void video.play().then(() => setNeedsSound(false)).catch(() => setNeedsSound(true))
+  }, [stream, muted, volume])
+
+  useEffect(() => {
+    return () => {
+      if (hideTimer.current) window.clearTimeout(hideTimer.current)
+    }
+  }, [])
+
+  const reveal = () => {
+    setControlsVisible(true)
+    if (hideTimer.current) window.clearTimeout(hideTimer.current)
+    hideTimer.current = window.setTimeout(() => setControlsVisible(false), 2800)
+  }
+
+  useEffect(() => {
+    reveal()
+    return () => {
+      if (hideTimer.current) window.clearTimeout(hideTimer.current)
+    }
+  }, [])
+
+  const activateSound = () => {
+    const video = videoRef.current
+    if (!video) return
+    video.muted = false
+    video.volume = Math.max(0.1, volume)
+    void video.play().then(() => setNeedsSound(false)).catch(() => undefined)
+  }
+
+  return (
+    <div
+      className={`focus-view ${fullscreen ? 'is-fullscreen' : ''} ${controlsVisible ? 'controls-on' : 'controls-off'}`}
+      onMouseMove={reveal}
+      onTouchStart={reveal}
+    >
+      <video ref={videoRef} className="focus-video" autoPlay playsInline muted={muted} />
+
+      <div className="focus-scanlines" aria-hidden="true" />
+
+      <header className="focus-top">
+        <button type="button" className="pbtn pbtn--ghost pbtn--small" onClick={onClose}>
+          ← Voltar à sala
+        </button>
+        <span className="focus-badge">MODO FOCO</span>
+        <div className="focus-audio">
+          {isHost && (
+            <button type="button" className="pbtn pbtn--danger pbtn--small" onClick={onStopShare}>
+              ■ Parar transmissão
+            </button>
+          )}
+          {!hasAudio && <span className="tiny muted">sem áudio</span>}
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Ativar som' : 'Silenciar'}
+            title={muted ? 'Ativar som' : 'Silenciar'}
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+          <input
+            className="volume-slider"
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={muted ? 0 : volume}
+            onChange={(event) => onVolume(Number(event.target.value))}
+            aria-label="Volume"
+          />
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onToggleFullscreen}
+            aria-label={fullscreen ? 'Sair da tela cheia' : 'Entrar em tela cheia'}
+            title={fullscreen ? 'Sair da tela cheia (Esc)' : 'Tela cheia'}
+          >
+            {fullscreen ? '⤡' : '⛶'}
+          </button>
+        </div>
+      </header>
+
+      {needsSound && (
+        <button type="button" className="activate-sound" onClick={activateSound}>
+          ▶ Ativar som
+        </button>
+      )}
+
+      {!fullscreen && (
+        <div className="focus-seat" aria-hidden="true">
+          <AvatarPortrait avatar={avatar} />
+          <span className="focus-name">{name}</span>
+        </div>
+      )}
+
+      <footer className="focus-bottom">
+        <span>Você está na poltrona. Clique em “Tela cheia” para ocupar o monitor inteiro.</span>
+      </footer>
+    </div>
+  )
+}

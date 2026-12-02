@@ -1,0 +1,556 @@
+import { joinRoom, roles, getRelaySockets } from 'trystero'
+import type {
+  JsonValue,
+  Room,
+  RoomError,
+  RoomErrorCode,
+  RolesPluginApi,
+  SelfInfo,
+  SharedState,
+  UserState,
+} from 'trystero'
+import { APP_ID, MAX_USERS, QUALITY_PRESETS, REACTION_COOLDOWN_MS, TURN_CONFIG } from '../config'
+import type {
+  ChatMessage,
+  Profile,
+  Quality,
+  ReactionBurst,
+  ReactionPayload,
+  RoomState,
+  ToastTone,
+} from '../types'
+import { avatarOutfitColor, sanitizeAvatar, sanitizeName } from './avatar'
+import {
+  firstFreeSeat,
+  isSeatFree,
+  occupiedSeats,
+  SEATS,
+} from './seats'
+import {
+  baseRoomId,
+  hostIdFromRoom,
+  makeId,
+  makeRoomCode,
+  roomPassword,
+} from './ids'
+import { applyBitrate, applyContentHint, captureScreen, stopStream } from './media'
+
+type SalaRoom = Room & RolesPluginApi
+
+export type SessionEvent =
+  | { type: 'chat'; message: ChatMessage }
+  | { type: 'reaction'; burst: ReactionBurst }
+  | { type: 'stream'; stream: MediaStream | null }
+  | { type: 'toast'; text: string; tone?: ToastTone }
+  | { type: 'error'; code: RoomErrorCode | 'unknown'; message: string }
+  | { type: 'host-left' }
+  | { type: 'host-back' }
+  | { type: 'peers'; count: number }
+
+export type SessionOptions = {
+  mode: 'create' | 'join'
+  roomId?: string
+  profile: Profile
+}
+
+const INITIAL_ROOM_STATE: RoomState = {
+  seats: {},
+  sharing: false,
+  quality: 'filme',
+  locked: false,
+  startedAt: Date.now(),
+}
+
+function normalizeProfile(profile: Profile): Profile {
+  return {
+    name: sanitizeName(profile.name),
+    avatar: sanitizeAvatar(profile.avatar),
+    joinedAt: Number.isFinite(profile.joinedAt) ? profile.joinedAt : Date.now(),
+  }
+}
+
+function isScreenMetadata(metadata: JsonValue | undefined): boolean {
+  return (
+    Boolean(metadata) &&
+    typeof metadata === 'object' &&
+    !Array.isArray(metadata) &&
+    metadata !== null &&
+    (metadata as { [key: string]: JsonValue }).kind === 'screen'
+  )
+}
+
+function errorMessage(error: RoomError): string {
+  switch (error.code) {
+    case 'room-full':
+      return 'A sala está cheia (8/8). Peça para alguém sair ou crie outra sala.'
+    case 'banned':
+      return `Você foi removido da sala${error.reason ? `: ${error.reason}` : '.'}`
+    case 'decrypt-failed':
+      return 'Link inválido ou senha da sala incorreta.'
+    case 'relay-failed':
+      return 'Não foi possível alcançar os servidores de encontro. Verifique sua internet.'
+    case 'peer-connect-failed':
+      return 'Sua rede bloqueou a conexão direta. Estamos tentando pelo relay (TURN).'
+    case 'handshake-failed':
+      return 'A conexão com alguém falhou. Tente sair e entrar novamente.'
+    case 'identity-failed':
+      return 'Não foi possível preparar sua identidade neste navegador.'
+    default:
+      return error.message || 'Erro de conexão inesperado.'
+  }
+}
+
+export class SalaSession {
+  readonly room: SalaRoom
+  readonly self: SelfInfo
+  readonly profileState: UserState<Profile>
+  readonly roomState: SharedState<RoomState>
+  readonly hostUserId: string
+  readonly isHost: boolean
+
+  localStream: MediaStream | null = null
+  remoteStream: MediaStream | null = null
+
+  private profile: Profile
+  private eventListeners = new Set<(event: SessionEvent) => void>()
+  private seatQueue: Promise<void> = Promise.resolve()
+  private lastReactionAt = 0
+  private hostLeftTimer: ReturnType<typeof setTimeout> | null = null
+  private chatAction
+  private reactionAction
+  private seatAction
+  private readonly unsubs: Array<() => void> = []
+
+  private constructor(
+    room: SalaRoom,
+    self: SelfInfo,
+    profileState: UserState<Profile>,
+    roomState: SharedState<RoomState>,
+    profile: Profile,
+  ) {
+    this.room = room
+    this.self = self
+    this.profileState = profileState
+    this.roomState = roomState
+    this.profile = profile
+    this.isHost = self.isAdmin
+    this.hostUserId = self.isAdmin
+      ? self.userId
+      : hostIdFromRoom(self.roomId) ?? ''
+
+    this.chatAction = room.makeAction<ChatMessage>('chat')
+    this.reactionAction = room.makeAction<ReactionPayload>('reaction')
+    this.seatAction = room.makeAction<number>('seat-req')
+
+    this.wireEvents()
+  }
+
+  static async create(options: SessionOptions): Promise<SalaSession> {
+    const setup = options.mode === 'create'
+      ? {
+          roomId: makeRoomCode(),
+          password: '',
+          plugins: [roles({ selfAsAdmin: true })],
+        }
+      : {
+          roomId: options.roomId ?? '',
+          password: '',
+          plugins: [roles()],
+        }
+    setup.password = roomPassword(setup.roomId)
+
+    const room = joinRoom(
+      {
+        appId: APP_ID,
+        maxUsers: MAX_USERS,
+        password: setup.password,
+        use: setup.plugins,
+        turnConfig: TURN_CONFIG.length > 0 ? TURN_CONFIG : undefined,
+        relayConfig: { warnOnRelayFailure: false },
+      },
+      setup.roomId,
+    ) as SalaRoom
+
+    await room.ready
+    const self = await room.getSelf()
+    const profile = normalizeProfile({ ...options.profile, joinedAt: Date.now() })
+
+    const profileState = room.makeUserState<Profile>('profile', profile, {
+      validate: (next) =>
+        Boolean(next) &&
+        typeof next.name === 'string' &&
+        next.name.length > 0 &&
+        next.name.length <= 18 &&
+        Boolean(next.avatar),
+    })
+
+    const roomState = room.makeState<RoomState>('sala', INITIAL_ROOM_STATE, {
+      validate: (next) =>
+        Boolean(next) &&
+        typeof next.seats === 'object' &&
+        (next.quality === 'filme' || next.quality === 'jogo' || next.quality === 'trabalho') &&
+        Object.values(next.seats).every(
+          (seat) => Number.isInteger(seat) && seat >= 0 && seat < SEATS.length,
+        ),
+    })
+
+    const session = new SalaSession(room, self, profileState, roomState, profile)
+    await profileState.set(profile)
+
+    if (session.isHost) {
+      const current = roomState.get()
+      const seats = current?.seats ?? {}
+      const missingHostSeat = seats[self.userId] === undefined
+      if (!current || missingHostSeat) {
+        const seat = firstFreeSeat(seats)
+        await roomState.set({
+          ...INITIAL_ROOM_STATE,
+          ...current,
+          seats: seat === null ? seats : { ...seats, [self.userId]: seat },
+          startedAt: current?.startedAt ?? Date.now(),
+        })
+      }
+      session.ensureAllSeats()
+    }
+
+    return session
+  }
+
+  private emit(event: SessionEvent) {
+    for (const listener of this.eventListeners) {
+      try {
+        listener(event)
+      } catch {
+        // A UI listener must not break the session.
+      }
+    }
+  }
+
+  onEvent(listener: (event: SessionEvent) => void): () => void {
+    this.eventListeners.add(listener)
+    return () => this.eventListeners.delete(listener)
+  }
+
+  private wireEvents() {
+    this.unsubs.push(
+      this.room.onUserJoin(
+        ({ userId }) => {
+          if (this.isHost) this.queueSeatWork(() => this.ensureSeat(userId))
+          if (this.isHost && this.localStream) {
+            // The new peer's sender is created during negotiation, so ask for
+            // the 60fps/high-bitrate encoding once it exists.
+            window.setTimeout(() => {
+              const stream = this.localStream
+              if (stream) void applyBitrate(this.room, stream, this.quality)
+            }, 1500)
+          }
+          if (userId === this.hostUserId && !this.isHost) {
+            if (this.hostLeftTimer) {
+              clearTimeout(this.hostLeftTimer)
+              this.hostLeftTimer = null
+            }
+            this.emit({ type: 'host-back' })
+          }
+          this.emit({ type: 'peers', count: Object.keys(this.room.getUsers()).length })
+        },
+        { replay: true },
+      ),
+    )
+
+    this.unsubs.push(
+      this.room.onUserLeave(({ userId }) => {
+        if (this.isHost) this.queueSeatWork(() => this.removeSeat(userId))
+        if (userId === this.hostUserId && !this.isHost) {
+          this.hostLeftTimer = setTimeout(() => {
+            this.emit({ type: 'host-left' })
+          }, 8000)
+        }
+        this.emit({ type: 'peers', count: Object.keys(this.room.getUsers()).length })
+      }),
+    )
+
+    this.unsubs.push(
+      this.room.onPeerStream(
+        (stream, { userId, metadata }) => {
+          if (!userId || !isScreenMetadata(metadata)) return
+          this.remoteStream = stream
+          this.emit({ type: 'stream', stream })
+          for (const track of stream.getTracks()) {
+            track.addEventListener('ended', () => {
+              if (this.remoteStream === stream) {
+                this.remoteStream = null
+                this.emit({ type: 'stream', stream: null })
+              }
+            })
+          }
+        },
+        { replay: true },
+      ),
+    )
+
+    this.unsubs.push(
+      this.room.onError((error) => {
+        this.emit({ type: 'error', code: error.code, message: errorMessage(error) })
+      }),
+    )
+
+    this.unsubs.push(
+      this.chatAction.onMessage((message, { userId }) => {
+        if (!message || typeof message.text !== 'string') return
+        this.emit({
+          type: 'chat',
+          message: {
+            ...message,
+            id: message.id || makeId(12),
+            userId,
+            text: message.text.slice(0, 200),
+            at: Number.isFinite(message.at) ? message.at : Date.now(),
+          },
+        })
+      }),
+    )
+
+    this.unsubs.push(
+      this.reactionAction.onMessage((payload, { userId }) => {
+        if (!payload || typeof payload.emoji !== 'string') return
+        this.emit({
+          type: 'reaction',
+          burst: {
+            id: makeId(10),
+            userId,
+            emoji: payload.emoji.slice(0, 8),
+            at: Date.now(),
+          },
+        })
+      }),
+    )
+
+    this.unsubs.push(
+      this.seatAction.onMessage((seat, { userId }) => {
+        if (!this.isHost) return
+        if (!Number.isInteger(seat) || seat < 0 || seat >= SEATS.length) return
+        this.queueSeatWork(async () => {
+          const state = this.roomState.get()
+          if (!isSeatFree(state.seats, seat, userId)) return
+          await this.roomState.set((prev) => ({
+            ...prev,
+            seats: { ...prev.seats, [userId]: seat },
+          }))
+        })
+      }),
+    )
+  }
+
+  private queueSeatWork(work: () => Promise<void>) {
+    this.seatQueue = this.seatQueue.then(work).catch(() => undefined)
+  }
+
+  private async ensureSeat(userId: string) {
+    const state = this.roomState.get()
+    if (state.seats[userId] !== undefined) return
+    const seat = firstFreeSeat(state.seats)
+    if (seat === null) return
+    await this.roomState.set((prev) => ({
+      ...prev,
+      seats: { ...prev.seats, [userId]: seat },
+    }))
+  }
+
+  private async ensureAllSeats() {
+    const users = this.room.getUsers()
+    for (const userId of Object.keys(users)) {
+      await this.ensureSeat(userId)
+    }
+    await this.ensureSeat(this.self.userId)
+  }
+
+  private async removeSeat(userId: string) {
+    const state = this.roomState.get()
+    if (state.seats[userId] === undefined) return
+    await this.roomState.set((prev) => {
+      const seats = { ...prev.seats }
+      delete seats[userId]
+      return { ...prev, seats }
+    })
+  }
+
+  get currentProfile(): Profile {
+    return this.profileState.get() ?? this.profile
+  }
+
+  get currentRoomState(): RoomState {
+    return this.roomState.get() ?? INITIAL_ROOM_STATE
+  }
+
+  async updateProfile(profile: Profile) {
+    this.profile = normalizeProfile(profile)
+    await this.profileState.set(this.profile)
+  }
+
+  async sendChat(text: string) {
+    const clean = text.replace(/\s+/g, ' ').trim().slice(0, 200)
+    if (!clean) return
+    const message: ChatMessage = {
+      id: makeId(12),
+      userId: this.self.userId,
+      name: this.currentProfile.name,
+      color: avatarOutfitColor(this.currentProfile.avatar),
+      text: clean,
+      at: Date.now(),
+    }
+    this.emit({ type: 'chat', message })
+    try {
+      await this.chatAction.send(message)
+    } catch {
+      // Local echo already happened; a disconnected peer is not fatal.
+    }
+  }
+
+  async sendReaction(emoji: string) {
+    const now = Date.now()
+    if (now - this.lastReactionAt < REACTION_COOLDOWN_MS) return
+    this.lastReactionAt = now
+    const payload: ReactionPayload = { emoji, at: now }
+    this.emit({
+      type: 'reaction',
+      burst: { id: makeId(10), userId: this.self.userId, emoji, at: now },
+    })
+    try {
+      await this.reactionAction.send(payload)
+    } catch {
+      // ignore
+    }
+  }
+
+  async requestSeat(index: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= SEATS.length) return
+    if (this.isHost) {
+      const state = this.roomState.get()
+      if (!isSeatFree(state.seats, index, this.self.userId)) return
+      await this.roomState.set((prev) => ({
+        ...prev,
+        seats: { ...prev.seats, [this.self.userId]: index },
+      }))
+      return
+    }
+    try {
+      await this.seatAction.send(index, { target: this.hostUserId })
+    } catch {
+      this.emit({ type: 'toast', text: 'Não foi possível pedir o assento agora.', tone: 'warn' })
+    }
+  }
+
+  async setQuality(quality: Quality) {
+    if (!this.isHost) return
+    await this.roomState.set((prev) => ({ ...prev, quality }))
+    if (this.localStream) {
+      const preset = QUALITY_PRESETS[quality]
+      const track = this.localStream.getVideoTracks()[0]
+      if (track) {
+        try {
+          await track.applyConstraints({
+            width: { ideal: preset.width },
+            height: { ideal: preset.height },
+            frameRate: { ideal: preset.frameRate, max: preset.frameRate },
+          })
+        } catch {
+          // Some browsers only accept resolution/fps at capture time. The
+          // bitrate and content hint below still apply to the live stream.
+        }
+      }
+      applyContentHint(this.localStream, quality)
+      await this.room.addStream(this.localStream, { metadata: { kind: 'screen', quality } })
+      await applyBitrate(this.room, this.localStream, quality)
+    }
+  }
+
+  async setLocked(locked: boolean) {
+    if (!this.isHost) return
+    await this.roomState.set((prev) => ({ ...prev, locked }))
+  }
+
+  async startShare(quality: Quality): Promise<MediaStream> {
+    if (!this.isHost) throw new Error('Só o host pode transmitir.')
+    const stream = await captureScreen(quality)
+    const videoTrack = stream.getVideoTracks()[0]
+    if (videoTrack) {
+      applyContentHint(stream, quality)
+      videoTrack.addEventListener('ended', () => {
+        void this.stopShare()
+      })
+    }
+    this.localStream = stream
+    await this.room.addStream(stream, { metadata: { kind: 'screen', quality } })
+    await applyBitrate(this.room, stream, quality)
+    window.setTimeout(() => {
+      const current = this.localStream
+      if (current) void applyBitrate(this.room, current, quality)
+    }, 1500)
+    await this.roomState.set((prev) => ({ ...prev, sharing: true, quality }))
+    return stream
+  }
+
+  async stopShare() {
+    const stream = this.localStream
+    if (!stream) return
+    this.localStream = null
+    this.room.removeStream(stream)
+    stopStream(stream)
+    if (this.isHost) {
+      await this.roomState.set((prev) => ({ ...prev, sharing: false }))
+    }
+  }
+
+  async kick(userId: string) {
+    if (!this.isHost || userId === this.self.userId) return
+    await this.room.ban(userId, { reason: 'Removido pelo host' })
+    this.queueSeatWork(() => this.removeSeat(userId))
+  }
+
+  async leave() {
+    if (this.hostLeftTimer) clearTimeout(this.hostLeftTimer)
+    await this.stopShare()
+    for (const unsub of this.unsubs) {
+      try {
+        unsub()
+      } catch {
+        // ignore
+      }
+    }
+    this.unsubs.length = 0
+    this.eventListeners.clear()
+    await this.room.leave()
+  }
+
+  get quality(): Quality {
+    const quality = this.currentRoomState.quality
+    return quality in QUALITY_PRESETS ? quality : 'filme'
+  }
+
+  get seats(): Record<string, number> {
+    return this.currentRoomState.seats
+  }
+
+  get occupiedSeatCount(): number {
+    return occupiedSeats(this.currentRoomState.seats).size
+  }
+
+  get baseRoomId(): string {
+    return baseRoomId(this.self.roomId)
+  }
+
+  /** Development aid: connection state without opening devtools internals. */
+  debugState() {
+    const sockets = getRelaySockets()
+    return {
+      userId: this.self.userId,
+      roomId: this.self.roomId,
+      peers: Object.keys(this.room.getPeers()),
+      users: Object.keys(this.room.getUsers()),
+      relays: Object.entries(sockets).map(([url, socket]) => ({
+        url,
+        state: socket.readyState,
+      })),
+    }
+  }
+}
