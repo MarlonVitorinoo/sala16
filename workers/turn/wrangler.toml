@@ -1,0 +1,7 @@
+# Deploy com: npx wrangler deploy
+name = "sala16-turn"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+# Segredos e variáveis ficam no dashboard ou via `wrangler secret put`:
+# TURN_KEY_ID, TURN_KEY_API_TOKEN, ALLOWED_ORIGINS, TURN_TTL_SECONDS.

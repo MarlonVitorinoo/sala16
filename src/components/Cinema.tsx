@@ -10,7 +10,7 @@ import { MAX_USERS, QUALITY_PRESETS, REACTION_EMOJIS } from '../config'
 import { uiIcons } from './icons'
 import { chatColor } from '../lib/avatar'
 import { inviteUrl } from '../lib/ids'
-import { detectAudio, captureInfo, screenCaptureSupported, type CaptureInfo } from '../lib/media'
+import { detectAudio, captureInfo, screenCaptureSupported, audioCaptureHint, describeCaptureError, CaptureError, type CaptureInfo } from '../lib/media'
 import { seatByIndex } from '../lib/seats'
 import type { SalaSession, SessionEvent } from '../lib/room'
 import type {
@@ -87,7 +87,7 @@ export function Cinema({ session, onLeave }: Props) {
   const [shareOpen, setShareOpen] = useState(false)
   const [unread, setUnread] = useState(0)
   const [busyShare, setBusyShare] = useState(false)
-  const [audioWarning, setAudioWarning] = useState(false)
+  const [audioWarning, setAudioWarning] = useState<string | null>(null)
   const [fatal, setFatal] = useState<{ title: string; message: string } | null>(null)
   const [hostLeft, setHostLeft] = useState(false)
 
@@ -434,7 +434,10 @@ export function Cinema({ session, onLeave }: Props) {
 
   const startShare = async () => {
     if (!screenCaptureSupported()) {
-      pushToast('Seu navegador não permite compartilhar a tela. Use Chrome ou Edge no computador.', 'error')
+      pushToast(
+        'Este navegador não permite capturar a tela. Atualize o navegador ou, no celular, use o app Android.',
+        'error',
+      )
       return
     }
     setBusyShare(true)
@@ -451,17 +454,18 @@ export function Cinema({ session, onLeave }: Props) {
       }
       const hasAudio = await detectAudio(stream)
       if (!hasAudio) {
-        setAudioWarning(true)
-        pushToast(
-          'Nenhum áudio foi capturado. Pare a transmissão e compartilhe de novo marcando “Compartilhar áudio”.',
-          'warn',
-        )
+        const hint =
+          audioCaptureHint(stream) ??
+          'Nenhum som foi capturado. Para som do computador, compartilhe “Tela inteira” com “Compartilhar áudio do sistema” marcado e confirme que o vídeo está tocando.'
+        setAudioWarning(hint)
+        pushToast('Nenhum áudio foi capturado. Veja o aviso no topo.', 'warn')
       } else {
-        setAudioWarning(false)
+        setAudioWarning(null)
       }
     } catch (error) {
+      if (error instanceof CaptureError && error.kind === 'cancelled') return
       if (error instanceof DOMException && error.name === 'AbortError') return
-      pushToast('Não foi possível capturar a tela. Tente novamente com Chrome ou Edge.', 'error')
+      pushToast(describeCaptureError(error), 'error')
     } finally {
       setBusyShare(false)
     }
@@ -469,7 +473,7 @@ export function Cinema({ session, onLeave }: Props) {
 
   const stopShare = async () => {
     await session.stopShare()
-    setAudioWarning(false)
+    setAudioWarning(null)
   }
 
   const changeQuality = async (quality: Quality) => {
@@ -640,8 +644,8 @@ export function Cinema({ session, onLeave }: Props) {
 
       {audioWarning && (
         <div className="audio-warning" role="status">
-          <span>Sem áudio capturado. Pare a transmissão e compartilhe de novo marcando “Compartilhar áudio”.</span>
-          <button type="button" className="icon-btn" onClick={() => setAudioWarning(false)} aria-label="Fechar aviso">
+          <span>{audioWarning}</span>
+          <button type="button" className="icon-btn" onClick={() => setAudioWarning(null)} aria-label="Fechar aviso">
             ✕
           </button>
         </div>
@@ -831,7 +835,11 @@ export function Cinema({ session, onLeave }: Props) {
         <SeatPicker
           seats={roomState.seats}
           selfId={session.self.userId}
-          onSelect={(seat) => void session.requestSeat(seat)}
+          onSelect={(seat) => {
+            void session.requestSeat(seat).then((ok) => {
+              if (ok) setSeatOpen(false)
+            })
+          }}
           onClose={() => setSeatOpen(false)}
         />
       )}
@@ -856,25 +864,32 @@ export function Cinema({ session, onLeave }: Props) {
               <li>
                 <span className="step-num">1</span>
                 <div>
-                  <strong>Use Chrome ou Edge no computador.</strong>
-                  <p>É o caminho mais confiável para capturar tela + áudio.</p>
+                  <strong>Escolha o que compartilhar.</strong>
+                  <p>
+                    Para filmes, a guia do vídeo; para jogos, a janela. Assim a barra de aviso
+                    do navegador não aparece na transmissão.
+                  </p>
                 </div>
               </li>
               <li>
                 <span className="step-num">2</span>
                 <div>
-                  <strong>Escolha “Guia” (filmes) ou “Janela” (jogos).</strong>
+                  <strong>Quer som? Escolha “Tela inteira” e marque “Compartilhar áudio do sistema”.</strong>
                   <p>
-                    Assim a barra “está compartilhando sua tela” do Chrome fica fora da
-                    transmissão. Só use “Tela inteira” se precisar — nesse caso clique em “Ocultar”.
+                    No Windows, Chrome, Edge, Brave e Opera oferecem essa opção. Em outros
+                    navegadores ou sistemas, a tela pode ser compartilhada só com vídeo — o app
+                    avisa.
                   </p>
                 </div>
               </li>
               <li>
                 <span className="step-num">3</span>
                 <div>
-                  <strong>Marque “Compartilhar áudio”.</strong>
-                  <p>Para uma guia, use “Compartilhar áudio da guia”. O app avisa se nenhum som for capturado.</p>
+                  <strong>Confirme no seletor do navegador.</strong>
+                  <p>
+                    A transmissão começa na hora. Se o áudio não vier, pare e compartilhe de novo
+                    seguindo o passo 2.
+                  </p>
                 </div>
               </li>
             </ol>
@@ -919,7 +934,7 @@ export function Cinema({ session, onLeave }: Props) {
                 disabled={!screenCaptureSupported() || busyShare}
               >
                 <img className="btn-icon" src={uiIcons.play} alt="" />
-                {screenCaptureSupported() ? 'Escolher tela' : 'Navegador incompatível'}
+                {screenCaptureSupported() ? 'Escolher tela' : 'Captura indisponível'}
               </button>
             </div>
           </div>

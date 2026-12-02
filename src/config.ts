@@ -89,10 +89,21 @@ export const REACTION_EMOJIS = ['🍿', '😂', '😱', '❤️', '👏', '🔥'
 export const REACTION_COOLDOWN_MS = 300
 
 /**
- * TURN is intentionally not configured by default. A dead or unreachable TURN
+ * TURN is optional and not configured by default. A dead or unreachable TURN
  * server makes Trystero wait for relay candidates and can break otherwise
- * healthy peer connections. If you need TURN for strict networks, point this
- * at a working server (for example a Cloudflare Realtime TURN deployment) and
- * test it before shipping. See README for details.
+ * healthy peer connections, so only enable it with a tested deployment.
+ *
+ * Optional static TURN fallback, for providers that issue long-lived
+ * credentials (e.g. a Metered TURN account). Prefer VITE_TURN_ENDPOINT for
+ * short-lived Cloudflare credentials. Format: JSON array of RTCIceServer.
  */
-export const TURN_CONFIG: RTCIceServer[] = []
+export const TURN_CONFIG: RTCIceServer[] = (() => {
+  const raw = import.meta.env.VITE_TURN_ICE_SERVERS
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    return Array.isArray(parsed) ? (parsed as RTCIceServer[]) : []
+  } catch {
+    return []
+  }
+})()

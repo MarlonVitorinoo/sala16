@@ -18,7 +18,7 @@ Cinema privado no navegador: qualquer pessoa da sala pode compartilhar a própri
 - Escolher nome, cabelo, cor de cabelo, roupa e tom de pele.
 - Cinema em pixel art 16-bit com personagens sentados e a tela grande.
 - Modo **Sala**, **Foco** e **Tela cheia**.
-- Host e convidados podem compartilhar a tela com áudio do sistema, com detecção de áudio ausente.
+- Host e convidados podem compartilhar a tela com áudio do sistema (quando o navegador entrega áudio do sistema), com detecção de áudio ausente.
 - Três resoluções a 60fps, cada uma com bitrate próprio.
 - Quem entra depois da transmissão começar recebe todas as telas ativas automaticamente.
 - Cinema escurece durante a transmissão e os personagens ficam parados.
@@ -46,21 +46,25 @@ npm run preview
 
 ## Como compartilhar a tela
 
-1. Use **Chrome ou Edge no computador**.
-2. Clique em **Compartilhar tela** no topo da sala.
-3. Para filmes, escolha a **guia** do vídeo e marque **Compartilhar áudio da guia**.
-4. Para jogos, escolha a **janela** do jogo. A barra de aviso do Chrome fica fora da captura.
-5. Se usar **Tela inteira**, a barra do Chrome entra na transmissão; clique em **Ocultar** nela.
+Funciona em navegadores Chromium no computador — Chrome, Edge, Brave e Opera — e também em Firefox e Safari, com as limitações de áudio abaixo. Não é necessário trocar de navegador.
+
+1. Clique em **Compartilhar tela** no topo da sala.
+2. Para filmes, escolha a **guia** do vídeo e marque **Compartilhar áudio da guia**.
+3. Para jogos, escolha a **janela** do jogo. A barra de aviso do navegador fica fora da captura.
+4. Para som do computador inteiro, escolha **Tela inteira** e marque **Compartilhar áudio do sistema**.
+5. Se a barra de aviso entrar na transmissão, clique em **Ocultar** nela.
+
+No Windows, Chrome, Edge, Brave e Opera capturam áudio da tela inteira. Firefox e Safari compartilham vídeo, mas não entregam áudio do sistema; nesses casos o site continua funcionando e avisa que nenhum som foi capturado. No celular, use o app Android para transmitir em segundo plano.
 
 A barra “O http://… está compartilhando sua tela” é uma proteção obrigatória do navegador. O site não consegue removê-la; escolher guia ou janela evita que ela apareça para quem assiste.
 
 ### 60fps de verdade
 
-Todas as resoluções pedem 60fps ao navegador. Quem transmite vê no rodapé da sala a resolução e o fps que o Chrome realmente entregou (ex.: `1920×1080 · 60fps`). Se aparecer 30fps, o navegador ou a fonte limitou a captura — normalmente acontece ao compartilhar uma guia em vez de uma janela/tela. Feche a transmissão e compartilhe a janela do jogo para tentar novamente.
+Todas as resoluções pedem 60fps ao navegador. Quem transmite vê no rodapé da sala a resolução e o fps que o navegador realmente entregou (ex.: `1920×1080 · 60fps`). Se aparecer 30fps, o navegador ou a fonte limitou a captura — normalmente acontece ao compartilhar uma guia em vez de uma janela/tela. Feche a transmissão e compartilhe a janela do jogo para tentar novamente.
 
-Todas as resoluções usam `maintain-resolution`: o Chrome segura a resolução cheia em vez de baixar para 720p ou 480p para salvar fps. Ao entrar em **Foco** ou **Tela cheia**, o app pede a quem está transmitindo para reaplicar a captura e o bitrate máximos, então a imagem grande usa a melhor qualidade que a fonte permite.
+Todas as resoluções usam `maintain-resolution`: o navegador segura a resolução cheia em vez de baixar para 720p ou 480p para salvar fps. Ao entrar em **Foco** ou **Tela cheia**, o app pede a quem está transmitindo para reaplicar a captura e o bitrate máximos, então a imagem grande usa a melhor qualidade que a fonte permite.
 
-Quem transmite vê a captura real (ex.: `1920×1080 · 60fps`) e cada espectador vê no rodapé o que está chegando (ex.: `recebendo 1920×1080 · 60fps`). Se esse número vier menor que 1280 px, o Chrome reduziu a transmissão por falta de banda — nesse caso, use cabo, feche downloads ou diminua a resolução.
+Quem transmite vê a captura real (ex.: `1920×1080 · 60fps`) e cada espectador vê no rodapé o que está chegando (ex.: `recebendo 1920×1080 · 60fps`). Se esse número vier menor que 1280 px, o navegador reduziu a transmissão por falta de banda — nesse caso, use cabo, feche downloads ou diminua a resolução.
 
 No modo foco, o selo mostra `ampliado` quando o monitor do espectador tem mais pixels que o stream. Isso é física, não bug: 1080p num monitor 4K é esticado. A única forma de ganhar nitidez real nesse caso é quem está transmitindo usar a resolução 4K — o que exige uma tela 4K e upload forte.
 
@@ -83,13 +87,25 @@ O workflow em `.github/workflows/deploy.yml` publica o build automaticamente a c
 3. No GitHub, vá em **Settings → Pages** e escolha **GitHub Actions** como fonte.
 4. O site fica em `https://SEU-USUARIO.github.io/sala16/`.
 
+As variáveis opcionais `VITE_TURN_ENDPOINT` e `VITE_TURN_ICE_SERVERS` são lidas de **Actions → Variables**; sem elas o site publica normal, só sem relay.
+
 O `vite.config.ts` usa `base: './'`, então os arquivos funcionam tanto na raiz quanto em subpastas do Pages.
 
 ## Privacidade e arquitetura
 
 Não existe backend de salas, banco de dados nem servidor de vídeo. O link da sala carrega o ID do host; a descoberta acontece por relays públicos do Nostr (Trystero) e o vídeo/áudio segue direto entre os navegadores por WebRTC. O estado da sala (assentos, chat, transmissão) é replicado entre os participantes.
 
-O TURN fica **desligado por padrão** de propósito: um TURN morto faz o Trystero esperar por candidatos de relay e pode derrubar conexões que funcionariam direto. Para redes corporativas muito restritas, configure um TURN próprio em `src/config.ts` (Cloudflare Realtime TURN, por exemplo) e teste antes de publicar.
+## Conexão e TURN (opcional)
+
+O vídeo usa WebRTC ponto a ponto. Na maioria das redes a conexão direta funciona; em redes corporativas, NAT simétrico ou CGNAT pode ser necessário um relay TURN. O site tenta o TURN quando `VITE_TURN_ENDPOINT` está configurado e cai para a conexão direta quando não está.
+
+Para ativar com Cloudflare Realtime TURN:
+
+1. Crie uma TURN key no painel da Cloudflare e publique o Worker de `workers/turn` (passo a passo em `workers/turn/README.md`).
+2. No GitHub do projeto, em **Settings → Secrets and variables → Actions → Variables**, defina `VITE_TURN_ENDPOINT` com a URL do Worker.
+3. Faça push na `main`. O build embute o endpoint e as credenciais de curta duração passam a ser buscadas antes de entrar na sala.
+
+Também é possível usar credenciais fixas de outro provedor em `VITE_TURN_ICE_SERVERS` (JSON). Sem TURN configurado, a mensagem de erro avisa que a rede bloqueou a conexão direta e sugere tentar outra rede.
 
 ## Limites conhecidos
 

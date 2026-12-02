@@ -9,7 +9,7 @@ import type {
   SharedState,
   UserState,
 } from 'trystero'
-import { APP_ID, MAX_USERS, QUALITY_PRESETS, REACTION_COOLDOWN_MS, TURN_CONFIG } from '../config'
+import { APP_ID, MAX_USERS, QUALITY_PRESETS, REACTION_COOLDOWN_MS } from '../config'
 import type {
   ActiveShare,
   ChatMessage,
@@ -34,7 +34,10 @@ import {
   makeRoomCode,
   roomPassword,
 } from './ids'
+import { isSeatAck, normalizeSeatRequest, SeatRequester } from './seatRequest'
+import type { SeatAck, SeatAckReason, SeatRequest } from './seatRequest'
 import { applyBitrate, applyContentHint, captureScreen, stopStream } from './media'
+import { hasTurnServer, resolveIceServers } from './ice'
 
 type SalaRoom = Room & RolesPluginApi
 
@@ -60,6 +63,8 @@ const INITIAL_ROOM_STATE: RoomState = {
   locked: false,
   startedAt: Date.now(),
 }
+
+const SEAT_RECONCILE_MS = 10_000
 
 function normalizeProfile(profile: Profile): Profile {
   return {
@@ -97,7 +102,7 @@ function readShareMeta(
   }
 }
 
-function errorMessage(error: RoomError): string {
+function errorMessage(error: RoomError, turnConfigured: boolean): string {
   switch (error.code) {
     case 'room-full':
       return 'A sala está cheia (12/12). Peça para alguém sair ou crie outra sala.'
@@ -108,7 +113,9 @@ function errorMessage(error: RoomError): string {
     case 'relay-failed':
       return 'Não foi possível alcançar os servidores de encontro. Verifique sua internet.'
     case 'peer-connect-failed':
-      return 'Sua rede bloqueou a conexão direta. Estamos tentando pelo relay (TURN).'
+      return turnConfigured
+        ? 'Sua rede bloqueou a conexão direta. Tentando pelo relay TURN…'
+        : 'Sua rede bloqueou a conexão direta. O relay TURN não está configurado; tente outra rede (ex.: hotspot do celular) ou peça ao host para ativar o TURN.'
     case 'handshake-failed':
       return 'A conexão com alguém falhou. Tente sair e entrar novamente.'
     case 'identity-failed':
@@ -137,11 +144,15 @@ export class SalaSession {
   private watchedStreams = new WeakSet<MediaStream>()
   private eventListeners = new Set<(event: SessionEvent) => void>()
   private seatQueue: Promise<void> = Promise.resolve()
+  private seatRequester: SeatRequester | null = null
+  private seatReconcileTimer: ReturnType<typeof setInterval> | null = null
   private lastReactionAt = 0
   private hostLeftTimer: ReturnType<typeof setTimeout> | null = null
+  private readonly turnConfigured: boolean
   private chatAction
   private reactionAction
   private seatAction
+  private seatAckAction
   private focusAction
   private readonly unsubs: Array<() => void> = []
 
@@ -151,12 +162,14 @@ export class SalaSession {
     profileState: UserState<Profile>,
     roomState: SharedState<RoomState>,
     profile: Profile,
+    turnConfigured: boolean,
   ) {
     this.room = room
     this.self = self
     this.profileState = profileState
     this.roomState = roomState
     this.profile = profile
+    this.turnConfigured = turnConfigured
     this.isHost = self.isAdmin
     this.hostUserId = self.isAdmin
       ? self.userId
@@ -164,10 +177,27 @@ export class SalaSession {
 
     this.chatAction = room.makeAction<ChatMessage>('chat')
     this.reactionAction = room.makeAction<ReactionPayload>('reaction')
-    this.seatAction = room.makeAction<number>('seat-req')
+    this.seatAction = room.makeAction<SeatRequest | number>('seat-req')
+    this.seatAckAction = room.makeAction<SeatAck>('seat-ack')
     this.focusAction = room.makeAction<{ at: number }>('focus-req')
 
+    if (!this.isHost) {
+      this.seatRequester = new SeatRequester({
+        send: (request) => this.seatAction.send(request, { target: this.hostUserId }),
+        // getPeers() is keyed by peer ID, while the host is a stable user ID.
+        isHostConnected: () =>
+          Object.values(this.room.getPeers()).some((peer) => peer.userId === this.hostUserId),
+        subscribeAck: (handler) =>
+          this.seatAckAction.onMessage((ack, { userId }) => {
+            if (userId === this.hostUserId && isSeatAck(ack)) handler(ack)
+          }),
+        onStatus: (text, tone) => this.emit({ type: 'toast', text, tone }),
+        makeId: () => makeId(12),
+      })
+    }
+
     this.wireEvents()
+    if (this.isHost) this.startSeatReconciliation()
   }
 
   static async create(options: SessionOptions): Promise<SalaSession> {
@@ -184,14 +214,18 @@ export class SalaSession {
         }
     setup.password = roomPassword(setup.roomId)
 
+    const iceServers = await resolveIceServers()
+    const turnConfigured = hasTurnServer(iceServers)
+
+    const relayConfig = { redundancy: 8, warnOnRelayFailure: false }
     const room = joinRoom(
       {
         appId: APP_ID,
         maxUsers: MAX_USERS,
         password: setup.password,
         use: setup.plugins,
-        turnConfig: TURN_CONFIG.length > 0 ? TURN_CONFIG : undefined,
-        relayConfig: { warnOnRelayFailure: false },
+        turnConfig: iceServers.length > 0 ? iceServers : undefined,
+        relayConfig,
       },
       setup.roomId,
     ) as SalaRoom
@@ -221,7 +255,7 @@ export class SalaSession {
         ),
     })
 
-    const session = new SalaSession(room, self, profileState, roomState, profile)
+    const session = new SalaSession(room, self, profileState, roomState, profile, turnConfigured)
     await profileState.set(profile)
 
     if (session.isHost) {
@@ -396,7 +430,7 @@ export class SalaSession {
 
     this.unsubs.push(
       this.room.onError((error) => {
-        this.emit({ type: 'error', code: error.code, message: errorMessage(error) })
+        this.emit({ type: 'error', code: error.code, message: errorMessage(error, this.turnConfigured) })
       }),
     )
 
@@ -432,16 +466,25 @@ export class SalaSession {
     )
 
     this.unsubs.push(
-      this.seatAction.onMessage((seat, { userId }) => {
+      this.seatAction.onMessage((payload, { userId }) => {
         if (!this.isHost) return
-        if (!Number.isInteger(seat) || seat < 0 || seat >= SEATS.length) return
+        const request = normalizeSeatRequest(payload)
+        if (!request) return
         this.queueSeatWork(async () => {
           const state = this.roomState.get()
-          if (!isSeatFree(state.seats, seat, userId)) return
-          await this.roomState.set((prev) => ({
-            ...prev,
-            seats: { ...prev.seats, [userId]: seat },
-          }))
+          if (!isSeatFree(state.seats, request.seat, userId)) {
+            await this.sendSeatAck(userId, request, false, 'taken')
+            return
+          }
+          try {
+            await this.roomState.set((prev) => ({
+              ...prev,
+              seats: { ...prev.seats, [userId]: request.seat },
+            }))
+            await this.sendSeatAck(userId, request, true)
+          } catch {
+            await this.sendSeatAck(userId, request, false, 'error')
+          }
         })
       }),
     )
@@ -456,6 +499,44 @@ export class SalaSession {
 
   private queueSeatWork(work: () => Promise<void>) {
     this.seatQueue = this.seatQueue.then(work).catch(() => undefined)
+  }
+
+  private async sendSeatAck(
+    userId: string,
+    request: SeatRequest,
+    ok: boolean,
+    reason?: SeatAckReason,
+  ) {
+    // A legacy client sends only the seat number, so it has nothing to match
+    // an ack against; staying silent avoids a pointless round trip.
+    if (!request.id) return
+    const ack: SeatAck = {
+      id: request.id,
+      seat: request.seat,
+      ok,
+      ...(reason ? { reason } : {}),
+    }
+    await this.seatAckAction.send(ack, { target: userId }).catch(() => undefined)
+  }
+
+  private startSeatReconciliation() {
+    if (!this.isHost || this.seatReconcileTimer !== null) return
+    this.seatReconcileTimer = setInterval(() => {
+      this.queueSeatWork(async () => {
+        await this.ensureAllSeats()
+        const state = this.roomState.get()
+        const users = this.room.getUsers()
+        const stale = Object.keys(state.seats).filter(
+          (userId) => userId !== this.self.userId && users[userId] === undefined,
+        )
+        if (stale.length === 0) return
+        await this.roomState.set((prev) => {
+          const seats = { ...prev.seats }
+          for (const userId of stale) delete seats[userId]
+          return { ...prev, seats }
+        })
+      })
+    }, SEAT_RECONCILE_MS)
   }
 
   private async ensureSeat(userId: string) {
@@ -535,22 +616,30 @@ export class SalaSession {
     }
   }
 
-  async requestSeat(index: number) {
-    if (!Number.isInteger(index) || index < 0 || index >= SEATS.length) return
+  async requestSeat(index: number): Promise<boolean> {
+    if (!Number.isInteger(index) || index < 0 || index >= SEATS.length) return false
     if (this.isHost) {
       const state = this.roomState.get()
-      if (!isSeatFree(state.seats, index, this.self.userId)) return
-      await this.roomState.set((prev) => ({
-        ...prev,
-        seats: { ...prev.seats, [this.self.userId]: index },
-      }))
-      return
+      if (!isSeatFree(state.seats, index, this.self.userId)) {
+        this.emit({ type: 'toast', text: 'Esse assento já está ocupado.', tone: 'warn' })
+        return false
+      }
+      try {
+        await this.roomState.set((prev) => ({
+          ...prev,
+          seats: { ...prev.seats, [this.self.userId]: index },
+        }))
+        return true
+      } catch {
+        this.emit({
+          type: 'toast',
+          text: 'Não foi possível reservar o assento agora.',
+          tone: 'warn',
+        })
+        return false
+      }
     }
-    try {
-      await this.seatAction.send(index, { target: this.hostUserId })
-    } catch {
-      this.emit({ type: 'toast', text: 'Não foi possível pedir o assento agora.', tone: 'warn' })
-    }
+    return (await this.seatRequester?.request(index)) ?? false
   }
 
   async setQuality(quality: Quality) {
@@ -686,6 +775,12 @@ export class SalaSession {
 
   async leave() {
     if (this.hostLeftTimer) clearTimeout(this.hostLeftTimer)
+    this.seatRequester?.dispose()
+    this.seatRequester = null
+    if (this.seatReconcileTimer) {
+      clearInterval(this.seatReconcileTimer)
+      this.seatReconcileTimer = null
+    }
     await this.stopShare()
     for (const unsub of this.unsubs) {
       try {
@@ -724,6 +819,8 @@ export class SalaSession {
       roomId: this.self.roomId,
       peers: Object.keys(this.room.getPeers()),
       users: Object.keys(this.room.getUsers()),
+      turnConfigured: this.turnConfigured,
+      relayCount: Object.keys(sockets).length,
       relays: Object.entries(sockets).map(([url, socket]) => ({
         url,
         state: socket.readyState,

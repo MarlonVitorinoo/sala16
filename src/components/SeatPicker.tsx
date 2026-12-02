@@ -40,10 +40,7 @@ export function SeatPicker({ seats, selfId, onSelect, onClose }: Props) {
                       key={seat.index}
                       type="button"
                       className={`seat-choice ${isMine ? 'is-mine' : ''} ${isTaken ? 'is-taken' : ''}`}
-                      onClick={() => {
-                        onSelect(seat.index)
-                        onClose()
-                      }}
+                      onClick={() => onSelect(seat.index)}
                       disabled={isTaken}
                       aria-label={`${seatDisplayName(seat)}${isMine ? ', seu assento' : isTaken ? ', ocupado' : ', livre'}`}
                       aria-pressed={isMine}
