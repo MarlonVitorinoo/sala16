@@ -35,7 +35,44 @@ export function FocusView({
   const hideTimer = useRef<number | null>(null)
   const [controlsVisible, setControlsVisible] = useState(true)
   const [needsSound, setNeedsSound] = useState(false)
+  const [videoStats, setVideoStats] = useState<{ width: number; height: number; fps: number } | null>(null)
   const hasAudio = stream.getAudioTracks().length > 0
+
+  useEffect(() => {
+    const video = videoRef.current as
+      | (HTMLVideoElement & {
+          requestVideoFrameCallback?: (cb: (now: number) => void) => number
+          cancelVideoFrameCallback?: (handle: number) => void
+        })
+      | null
+    if (!video) return
+    let frames = 0
+    let started = performance.now()
+    let handle = 0
+    const tick = () => {
+      frames += 1
+      const now = performance.now()
+      const elapsed = now - started
+      if (elapsed >= 1000) {
+        setVideoStats({
+          width: video.videoWidth,
+          height: video.videoHeight,
+          fps: Math.round((frames * 1000) / elapsed),
+        })
+        frames = 0
+        started = now
+      }
+      if (video.requestVideoFrameCallback) handle = video.requestVideoFrameCallback(tick)
+    }
+    if (video.requestVideoFrameCallback) {
+      handle = video.requestVideoFrameCallback(tick)
+      return () => video.cancelVideoFrameCallback?.(handle)
+    }
+    const interval = window.setInterval(() => {
+      setVideoStats({ width: video.videoWidth, height: video.videoHeight, fps: 0 })
+    }, 1000)
+    return () => window.clearInterval(interval)
+  }, [stream])
 
   useEffect(() => {
     const video = videoRef.current
@@ -89,6 +126,15 @@ export function FocusView({
         </button>
         <span className="focus-badge">MODO FOCO</span>
         <div className="focus-audio">
+          {videoStats && videoStats.width > 0 && (
+            <span
+              className={`focus-quality ${videoStats.width < 1280 ? 'is-low' : ''}`}
+              title="Resolução e taxa que estão chegando"
+            >
+              {videoStats.width}×{videoStats.height}
+              {videoStats.fps > 0 ? ` · ${videoStats.fps}fps` : ''}
+            </span>
+          )}
           {isHost && (
             <button type="button" className="pbtn pbtn--danger pbtn--small" onClick={onStopShare}>
               ■ Parar transmissão

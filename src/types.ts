@@ -1,4 +1,4 @@
-export type Quality = 'filme' | 'jogo' | 'trabalho'
+export type Quality = 'filme' | 'jogo' | 'trabalho' | 'ultra'
 
 export type AvatarConfig = {
   hair: number

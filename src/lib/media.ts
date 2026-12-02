@@ -124,11 +124,16 @@ export async function applyBitrate(
     try {
       const params = sender.getParameters()
       if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
-      const encoding = params.encodings[0]
-      encoding.maxBitrate = preset.maxBitrate
-      encoding.maxFramerate = preset.frameRate
-      encoding.priority = 'high'
-      params.degradationPreference = 'maintain-framerate'
+      for (const encoding of params.encodings) {
+        encoding.maxBitrate = preset.maxBitrate
+        encoding.maxFramerate = preset.frameRate
+        encoding.priority = 'high'
+        encoding.scaleResolutionDownBy = 1
+      }
+      // Keep the full resolution instead of letting Chrome quietly drop to
+      // 720p to protect the frame rate. Evidence is visible in the capture
+      // badge and, later, in the received image.
+      params.degradationPreference = preset.degradationPreference
       await sender.setParameters(params)
     } catch {
       // Some browsers refuse parameter changes before negotiation; the

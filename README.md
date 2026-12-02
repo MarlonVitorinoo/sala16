@@ -10,7 +10,7 @@ Cinema privado no navegador: o host compartilha a tela com áudio, cada pessoa e
 - Vídeo: WebRTC ponto a ponto via [Trystero](https://github.com/dmotz/trystero)
 - Contas: nenhuma. A sala é um link privado.
 - Capacidade: até 8 pessoas por sala, 12 assentos desenhados.
-- Modos de transmissão: Filme, Jogo e Trabalho — todos a **60fps**.
+- Modos de transmissão: Filme, Jogo, Trabalho e **4K** — todos a **60fps**.
 
 ## O que já funciona
 
@@ -19,10 +19,12 @@ Cinema privado no navegador: o host compartilha a tela com áudio, cada pessoa e
 - Cinema em pixel art 16-bit com personagens sentados e a tela grande.
 - Modo **Sala**, **Foco** e **Tela cheia**.
 - Compartilhar tela com áudio do sistema, com detecção de áudio ausente.
-- Três presets de qualidade a 60fps, todos com resolução e bitrate próprios.
+- Quatro presets de qualidade a 60fps, todos com resolução e bitrate próprios.
+- Quem entra depois da transmissão começar recebe o stream automaticamente.
+- Cinema escurece durante a transmissão e os personagens ficam parados.
 - Chat, reações flutuantes, troca de assento e expulsão pelo host.
 - Host pode trancar a entrada e parar a transmissão por um botão dentro do app.
-- Aviso com a captura real (resolução e fps) enquanto o host transmite.
+- Aviso com a captura real do host e com a resolução/fps que chega para cada convidado.
 - Sem cadastro, sem instalação e sem catálogo público de salas.
 
 ## Rodar localmente
@@ -55,7 +57,11 @@ A barra “O http://… está compartilhando sua tela” é uma proteção obrig
 
 Todos os presets pedem 60fps ao navegador. O host vê no rodapé da sala a resolução e o fps que o Chrome realmente entregou (ex.: `1920×1080 · 60fps`). Se aparecer 30fps, o navegador ou a fonte limitou a captura — normalmente acontece ao compartilhar uma guia em vez de uma janela/tela. Feche a transmissão e compartilhe a janela do jogo para tentar novamente.
 
-Como o vídeo é P2P em malha, o host envia uma cópia para cada pessoa. Uma sala cheia a 1080p60 usa bastante upload; em redes mais fracas, o modo **Jogo** (720p60) é a melhor escolha.
+O modo **Filme/Trabalho** usa `maintain-resolution`: o Chrome segura a resolução cheia em vez de baixar para 720p ou 480p para salvar fps. Ao entrar em **Foco** ou **Tela cheia**, o app pede ao host para reaplicar a captura e o bitrate máximos, então a imagem grande usa a melhor qualidade que a fonte permite.
+
+O host vê a captura real (ex.: `1920×1080 · 60fps`) e cada convidado vê no rodapé o que está chegando (ex.: `recebendo 1920×1080 · 60fps`). Se esse número vier menor que 1280 px, o Chrome reduziu a transmissão por falta de banda — nesse caso, use cabo, feche downloads ou diminua o preset.
+
+O **4K** só sai em 4K se você compartilhar uma tela 4K e tiver upload de sobra. Como o vídeo é P2P em malha, o host envia uma cópia para cada pessoa: 4K funciona bem com 1 ou 2 espectadores; em salas cheias, 1080p60 é mais realista.
 
 ## Deploy no GitHub Pages
 

@@ -119,6 +119,7 @@ export class SalaSession {
   private chatAction
   private reactionAction
   private seatAction
+  private focusAction
   private readonly unsubs: Array<() => void> = []
 
   private constructor(
@@ -141,6 +142,7 @@ export class SalaSession {
     this.chatAction = room.makeAction<ChatMessage>('chat')
     this.reactionAction = room.makeAction<ReactionPayload>('reaction')
     this.seatAction = room.makeAction<number>('seat-req')
+    this.focusAction = room.makeAction<{ at: number }>('focus-req')
 
     this.wireEvents()
   }
@@ -188,7 +190,10 @@ export class SalaSession {
       validate: (next) =>
         Boolean(next) &&
         typeof next.seats === 'object' &&
-        (next.quality === 'filme' || next.quality === 'jogo' || next.quality === 'trabalho') &&
+        (next.quality === 'filme' ||
+          next.quality === 'jogo' ||
+          next.quality === 'trabalho' ||
+          next.quality === 'ultra') &&
         Object.values(next.seats).every(
           (seat) => Number.isInteger(seat) && seat >= 0 && seat < SEATS.length,
         ),
@@ -237,11 +242,16 @@ export class SalaSession {
         ({ userId }) => {
           if (this.isHost) this.queueSeatWork(() => this.ensureSeat(userId))
           if (this.isHost && this.localStream) {
-            // The new peer's sender is created during negotiation, so ask for
-            // the 60fps/high-bitrate encoding once it exists.
+            // A stream added before this peer connected is not automatically
+            // synced to late joiners. Re-add it for the newcomer, then apply
+            // the high-quality encoding once the sender exists.
             window.setTimeout(() => {
               const stream = this.localStream
-              if (stream) void applyBitrate(this.room, stream, this.quality)
+              if (!stream) return
+              void this.room
+                .addStream(stream, { metadata: { kind: 'screen', quality: this.quality } })
+                .then(() => applyBitrate(this.room, stream, this.quality))
+                .catch(() => undefined)
             }, 1500)
           }
           if (userId === this.hostUserId && !this.isHost) {
@@ -337,6 +347,13 @@ export class SalaSession {
             seats: { ...prev.seats, [userId]: seat },
           }))
         })
+      }),
+    )
+
+    this.unsubs.push(
+      this.focusAction.onMessage(() => {
+        if (!this.isHost || !this.localStream) return
+        void this.applyLiveQuality(this.quality)
       }),
     )
   }
@@ -444,23 +461,46 @@ export class SalaSession {
     if (!this.isHost) return
     await this.roomState.set((prev) => ({ ...prev, quality }))
     if (this.localStream) {
-      const preset = QUALITY_PRESETS[quality]
-      const track = this.localStream.getVideoTracks()[0]
-      if (track) {
-        try {
-          await track.applyConstraints({
-            width: { ideal: preset.width },
-            height: { ideal: preset.height },
-            frameRate: { ideal: preset.frameRate, max: preset.frameRate },
-          })
-        } catch {
-          // Some browsers only accept resolution/fps at capture time. The
-          // bitrate and content hint below still apply to the live stream.
-        }
-      }
-      applyContentHint(this.localStream, quality)
+      await this.applyLiveQuality(quality)
       await this.room.addStream(this.localStream, { metadata: { kind: 'screen', quality } })
       await applyBitrate(this.room, this.localStream, quality)
+    }
+  }
+
+  /**
+   * Reapplies capture and encoder settings without renegotiating. Focus mode
+   * calls this so the host sends the sharpest version its source allows.
+   */
+  async applyLiveQuality(quality: Quality) {
+    const stream = this.localStream
+    if (!stream) return
+    const preset = QUALITY_PRESETS[quality]
+    const track = stream.getVideoTracks()[0]
+    if (track) {
+      try {
+        await track.applyConstraints({
+          width: { ideal: preset.width },
+          height: { ideal: preset.height },
+          frameRate: { ideal: preset.frameRate, max: preset.frameRate },
+        })
+      } catch {
+        // Some browsers only accept resolution/fps at capture time. The
+        // bitrate and content hint below still apply to the live stream.
+      }
+    }
+    applyContentHint(stream, quality)
+    await applyBitrate(this.room, stream, quality)
+  }
+
+  async requestFocusQuality() {
+    if (this.isHost) {
+      await this.applyLiveQuality(this.quality)
+      return
+    }
+    try {
+      await this.focusAction.send({ at: Date.now() })
+    } catch {
+      // Focus still works with the current stream if the request is lost.
     }
   }
 

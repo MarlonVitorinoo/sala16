@@ -219,13 +219,15 @@ export function Cinema({ session, onLeave }: Props) {
       else if (element.webkitRequestFullscreen) await element.webkitRequestFullscreen()
       else throw new Error('unsupported')
       setViewMode('cheio')
+      void session.requestFocusQuality()
       return true
     } catch {
       pushToast('Tela cheia não está disponível neste navegador. O modo foco continua.', 'warn')
       setViewMode('foco')
+      void session.requestFocusQuality()
       return false
     }
-  }, [pushToast])
+  }, [pushToast, session])
 
   const toggleFullscreen = useCallback(async () => {
     if (document.fullscreenElement) {
@@ -253,7 +255,8 @@ export function Cinema({ session, onLeave }: Props) {
       return
     }
     setViewMode('foco')
-  }, [screenStream, pushToast])
+    void session.requestFocusQuality()
+  }, [screenStream, pushToast, session])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -314,6 +317,7 @@ export function Cinema({ session, onLeave }: Props) {
 
   const sharing = Boolean(roomState.sharing && screenStream)
   const areHost = session.isHost
+  const receivedInfo = !areHost && screenStream ? captureInfo(screenStream) : null
 
   const copyLink = async () => {
     const url = inviteUrl(session.self.roomId)
@@ -618,6 +622,14 @@ export function Cinema({ session, onLeave }: Props) {
                   {capture.width}×{capture.height} · {Math.round(capture.frameRate)}fps
                 </span>
               )}
+              {!areHost && sharing && receivedInfo && receivedInfo.width > 0 && (
+                <span
+                  className={`capture-badge ${receivedInfo.width < 1280 ? 'is-warn' : ''}`}
+                  title="Resolução e taxa que estão chegando até você"
+                >
+                  recebendo {receivedInfo.width}×{receivedInfo.height} · {Math.round(receivedInfo.frameRate)}fps
+                </span>
+              )}
               <button
                 type="button"
                 className="icon-btn"
@@ -741,9 +753,11 @@ export function Cinema({ session, onLeave }: Props) {
             </div>
 
             <p className="tiny muted">
-              Todos os modos transmitem a 60fps. Conteúdo com DRM (Netflix, Disney+, etc.) pode
-              aparecer preto — o navegador bloqueia a captura. Arquivos locais, jogos e abas comuns
-              funcionam. Em salas cheias, o host envia uma cópia para cada pessoa: upload forte ajuda.
+              Todos os modos transmitem a 60fps e seguram a resolução cheia. O cinema escurece
+              durante a transmissão e, no modo foco, o app pede ao host a qualidade máxima. O 4K
+              só sai em 4K se a tela compartilhada for 4K — em malha P2P, use com 1 ou 2 pessoas.
+              Conteúdo com DRM (Netflix, Disney+, etc.) pode aparecer preto: o navegador bloqueia
+              a captura. O selo no rodapé mostra a resolução real que está chegando.
             </p>
 
             <div className="modal-actions">

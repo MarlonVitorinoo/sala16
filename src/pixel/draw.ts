@@ -104,6 +104,7 @@ function drawCharacter(
   profile: Profile,
   time: number,
   isSelf: boolean,
+  animate = true,
 ) {
   const avatar = profile.avatar
   const hair = hairColor(avatar)
@@ -113,7 +114,7 @@ function drawCharacter(
   const outfitLight = mix(outfit, '#ffffff', 0.18)
   const skin = skinColor(avatar)
 
-  const bob = Math.round(Math.sin(time / 650 + seat.index * 0.9))
+  const bob = animate ? Math.round(Math.sin(time / 650 + seat.index * 0.9)) : 0
   const x = seat.x
   const y = seat.y + bob
   const headW = Math.max(8, Math.round(seat.charW * 0.58))
@@ -185,7 +186,7 @@ function drawCharacter(
   popcorn(ctx, x + Math.round(seat.charW * 0.42), y + 4)
 
   // wave when the person just sat down
-  if (time - profile.joinedAt < 2600) {
+  if (animate && time - profile.joinedAt < 2600) {
     const wave = Math.round(Math.sin(time / 120) * 1.5)
     rect(ctx, x - bodyW / 2 - 4, bodyTop - 5 + wave, 3, 7, outfit)
     rect(ctx, x - bodyW / 2 - 5, bodyTop - 8 + wave, 4, 3, skin)
@@ -322,7 +323,7 @@ export function drawScene(ctx: Ctx, data: SceneData) {
       const hovered = data.hoverSeat === index
       seatBack(ctx, seat, Boolean(character), hovered)
       if (character) {
-        drawCharacter(ctx, seat, character.profile, data.time, character.isSelf)
+        drawCharacter(ctx, seat, character.profile, data.time, character.isSelf, !data.sharing)
         if (character.isHost) {
           // tiny crown above the host
           const cx = seat.x
@@ -349,6 +350,14 @@ export function drawScene(ctx: Ctx, data: SceneData) {
     rect(ctx, x, y, 1, 1, i % 3 === 0 ? PALETTE.cream : PALETTE.screenGlow)
   }
   ctx.globalAlpha = 1
+
+  // During a transmission the room goes dark so the screen is the only light
+  // source. The video itself is an HTML overlay above this canvas, so it stays
+  // bright while the seats and characters fall into shadow.
+  if (data.sharing) {
+    ctx.fillStyle = 'rgba(4, 3, 10, 0.55)'
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H)
+  }
 }
 
 /** Large character preview used in the setup screen. */

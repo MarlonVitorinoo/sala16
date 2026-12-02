@@ -73,28 +73,31 @@ type QualityPreset = {
   frameRate: number
   maxBitrate: number
   contentHint: 'motion' | 'detail' | 'text'
+  degradationPreference: 'balanced' | 'maintain-framerate' | 'maintain-resolution'
 }
 
 export const QUALITY_PRESETS: Record<Quality, QualityPreset> = {
   filme: {
     label: 'Filme',
     short: '1080p · 60fps',
-    hint: 'Imagem cheia e fluida para filmes e séries.',
+    hint: 'Full HD nítido, com bitrate alto para filmes e séries.',
     width: 1920,
     height: 1080,
     frameRate: 60,
-    maxBitrate: 8_000_000,
-    contentHint: 'motion',
+    maxBitrate: 20_000_000,
+    contentHint: 'detail',
+    degradationPreference: 'maintain-resolution',
   },
   jogo: {
     label: 'Jogo',
-    short: '720p · 60fps',
-    hint: 'Fluidez máxima para jogos e ações rápidas.',
-    width: 1280,
-    height: 720,
+    short: '1080p · 60fps',
+    hint: 'Full HD fluido para jogos, mantendo a resolução.',
+    width: 1920,
+    height: 1080,
     frameRate: 60,
-    maxBitrate: 6_000_000,
+    maxBitrate: 20_000_000,
     contentHint: 'motion',
+    degradationPreference: 'maintain-resolution',
   },
   trabalho: {
     label: 'Trabalho',
@@ -103,8 +106,20 @@ export const QUALITY_PRESETS: Record<Quality, QualityPreset> = {
     width: 1920,
     height: 1080,
     frameRate: 60,
-    maxBitrate: 6_000_000,
+    maxBitrate: 16_000_000,
     contentHint: 'text',
+    degradationPreference: 'maintain-resolution',
+  },
+  ultra: {
+    label: '4K',
+    short: '2160p · 60fps',
+    hint: '4K de verdade. Precisa de monitor 4K e upload muito forte.',
+    width: 3840,
+    height: 2160,
+    frameRate: 60,
+    maxBitrate: 50_000_000,
+    contentHint: 'detail',
+    degradationPreference: 'maintain-resolution',
   },
 }
 
