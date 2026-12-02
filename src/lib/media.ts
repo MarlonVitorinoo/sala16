@@ -117,9 +117,12 @@ export async function applyBitrate(
   const preset = QUALITY_PRESETS[quality]
   for (const peer of Object.values(room.getPeers())) {
     if (!peer.connection) continue
+    // Match the exact track. Falling back to "any video sender" is dangerous
+    // once more than one person is sharing: it could reconfigure someone
+    // else's stream instead of ours.
     const sender = peer.connection
       .getSenders()
-      .find((candidate) => candidate.track === track || candidate.track?.kind === 'video')
+      .find((candidate) => candidate.track === track)
     if (!sender) continue
     try {
       const params = sender.getParameters()

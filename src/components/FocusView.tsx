@@ -2,14 +2,23 @@ import { useEffect, useRef, useState } from 'react'
 import { AvatarPortrait } from './AvatarPreview'
 import type { AvatarConfig } from '../types'
 
+type FocusShare = {
+  userId: string
+  name: string
+  isLocal: boolean
+}
+
 type Props = {
   stream: MediaStream
   avatar: AvatarConfig
   name: string
+  shares: FocusShare[]
+  selectedId: string
+  onSelectShare: (userId: string) => void
   fullscreen: boolean
   muted: boolean
   volume: number
-  isHost: boolean
+  canStop: boolean
   onClose: () => void
   onToggleFullscreen: () => void
   onToggleMute: () => void
@@ -21,10 +30,13 @@ export function FocusView({
   stream,
   avatar,
   name,
+  shares,
+  selectedId,
+  onSelectShare,
   fullscreen,
   muted,
   volume,
-  isHost,
+  canStop,
   onClose,
   onToggleFullscreen,
   onToggleMute,
@@ -152,7 +164,7 @@ export function FocusView({
               {upscaled ? ' · ampliado' : ''}
             </span>
           )}
-          {isHost && (
+          {canStop && (
             <button type="button" className="pbtn pbtn--danger pbtn--small" onClick={onStopShare}>
               ■ Parar transmissão
             </button>
@@ -187,6 +199,30 @@ export function FocusView({
             {fullscreen ? '⤡' : '⛶'}
           </button>
         </div>
+
+        {shares.length > 1 && (
+          <div className="focus-shares" role="tablist" aria-label="Salas transmitindo">
+            {shares.map((share, index) => {
+              const active = share.userId === selectedId
+              return (
+                <button
+                  key={share.userId}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`share-tab ${active ? 'is-active' : ''}`}
+                  onClick={() => onSelectShare(share.userId)}
+                  title={`Ver a tela de ${share.isLocal ? 'você' : share.name}`}
+                >
+                  <span className="share-tab-num">Sala {index + 1}</span>
+                  <span className="share-tab-name">
+                    {share.isLocal ? 'você' : share.name}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
       </header>
 
       {needsSound && (
@@ -206,7 +242,7 @@ export function FocusView({
         {upscaled ? (
           <span>
             Seu monitor tem mais pixels que a transmissão ({videoStats?.width}×{videoStats?.height}).
-            Para ficar nítido em tela cheia, peça ao host para transmitir no modo 4K.
+            Para ficar nítido em tela cheia, peça a quem está transmitindo para usar o modo 4K.
           </span>
         ) : (
           <span>Você está na poltrona. Clique em “Tela cheia” para ocupar o monitor inteiro.</span>

@@ -1,4 +1,4 @@
-export type Quality = 'filme' | 'jogo' | 'trabalho' | 'ultra'
+export type Quality = '720p' | '1080p' | '4k'
 
 export type AvatarConfig = {
   hair: number
@@ -19,6 +19,19 @@ export type RoomState = {
   quality: Quality
   locked: boolean
   startedAt: number
+}
+
+/**
+ * A screen that is currently on air. The stream itself lives outside the
+ * room state; the metadata travels with it so late joiners can label the
+ * screen correctly.
+ */
+export type ActiveShare = {
+  userId: string
+  stream: MediaStream
+  quality: Quality
+  startedAt: number
+  isLocal: boolean
 }
 
 export type ChatMessage = {

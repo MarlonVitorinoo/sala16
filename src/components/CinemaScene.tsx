@@ -175,7 +175,7 @@ export function CinemaScene({
           <div className="screen-standby" style={screenStyle}>
             <span className="standby-title">AGUARDANDO TRANSMISSÃO</span>
             <span className="standby-dot" aria-hidden="true">▮</span>
-            <span className="standby-sub">O host ainda não colocou nada na tela</span>
+            <span className="standby-sub">Ninguém colocou nada na tela ainda</span>
           </div>
         )}
 
@@ -193,7 +193,10 @@ export function CinemaScene({
 
         {characters.map((character) => {
           const seat = character.seat
-          const tagTop = ((seat.y - seat.charH - 7) / STAGE_H) * 100
+          const headH = Math.max(10, Math.round(seat.charH * 0.5))
+          const headTop = seat.y - headH + 2
+          // The host wears a crown in the canvas; leave room for it.
+          const tagTop = ((headTop - (character.isHost ? 13 : 7)) / STAGE_H) * 100
           const tagLeft = (seat.x / STAGE_W) * 100
           return (
             <span
@@ -201,7 +204,6 @@ export function CinemaScene({
               className={`name-tag ${character.isSelf ? 'is-self' : ''} ${character.isHost ? 'is-host' : ''}`}
               style={{ left: `${tagLeft}%`, top: `${tagTop}%` }}
             >
-              {character.isHost && <span className="tag-crown" aria-label="host">♛</span>}
               {character.profile.name}
               {character.isSelf && <span className="tag-you">você</span>}
             </span>

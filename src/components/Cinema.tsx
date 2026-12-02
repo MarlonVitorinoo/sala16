@@ -6,7 +6,7 @@ import { FocusView } from './FocusView'
 import { PeoplePanel, type PersonEntry } from './PeoplePanel'
 import { SeatPicker } from './SeatPicker'
 import { Toasts } from './Toasts'
-import { QUALITY_PRESETS, REACTION_EMOJIS } from '../config'
+import { MAX_USERS, QUALITY_PRESETS, REACTION_EMOJIS } from '../config'
 import { avatarOutfitColor } from '../lib/avatar'
 import { inviteUrl } from '../lib/ids'
 import { detectAudio, captureInfo, screenCaptureSupported, type CaptureInfo } from '../lib/media'
@@ -32,7 +32,7 @@ type ViewMode = 'sala' | 'foco' | 'cheio'
 const DEFAULT_ROOM_STATE: RoomState = {
   seats: {},
   sharing: false,
-  quality: 'filme',
+  quality: '1080p',
   locked: false,
   startedAt: 0,
 }
@@ -49,6 +49,7 @@ export function Cinema({ session, onLeave }: Props) {
     session.profileState.getAll,
   )
   const roomState = useSyncExternalStore(session.roomState.onChange, session.roomState.get) ?? DEFAULT_ROOM_STATE
+  const shares = useSyncExternalStore(session.subscribeShares, session.getShares)
 
   const allProfiles = useMemo(() => {
     const next: Record<string, Profile> = { ...profilesSnapshot }
@@ -60,10 +61,9 @@ export function Cinema({ session, onLeave }: Props) {
 
   const [viewMode, setViewMode] = useState<ViewMode>('sala')
   const [fullscreen, setFullscreen] = useState(false)
-  const [screenStream, setScreenStream] = useState<MediaStream | null>(
-    session.localStream ?? session.remoteStream,
-  )
-  const [muted, setMuted] = useState(session.isHost)
+  const [selectedShareId, setSelectedShareId] = useState<string | null>(null)
+  const [shareQuality, setShareQuality] = useState<Quality>(roomState.quality)
+  const [muted, setMuted] = useState(false)
   const [volume, setVolume] = useState(1)
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
@@ -87,9 +87,97 @@ export function Cinema({ session, onLeave }: Props) {
   const [unread, setUnread] = useState(0)
   const [busyShare, setBusyShare] = useState(false)
   const [audioWarning, setAudioWarning] = useState(false)
-  const [capture, setCapture] = useState<CaptureInfo | null>(null)
   const [fatal, setFatal] = useState<{ title: string; message: string } | null>(null)
   const [hostLeft, setHostLeft] = useState(false)
+
+  /**
+   * All active screens, host first, then by start time. The Salas tabs use
+   * this order and the stage falls back to the first share whenever the
+   * selected one ends or the selected user leaves.
+   */
+  const sharesOrdered = useMemo(() => {
+    return [...shares].sort((a, b) => {
+      const aHost = a.userId === session.hostUserId ? 0 : 1
+      const bHost = b.userId === session.hostUserId ? 0 : 1
+      return aHost - bHost || a.startedAt - b.startedAt || a.userId.localeCompare(b.userId)
+    })
+  }, [shares, session.hostUserId])
+
+  const selectedShare = useMemo(() => {
+    if (sharesOrdered.length === 0) return null
+    return sharesOrdered.find((share) => share.userId === selectedShareId) ?? sharesOrdered[0]
+  }, [sharesOrdered, selectedShareId])
+
+  const localShare = useMemo(
+    () => sharesOrdered.find((share) => share.isLocal) ?? null,
+    [sharesOrdered],
+  )
+
+  const screenStream = selectedShare?.stream ?? null
+  const selectedIsLocal = Boolean(selectedShare?.isLocal)
+  const sharing = Boolean(screenStream)
+  const [selectedInfo, setSelectedInfo] = useState<CaptureInfo | null>(null)
+  const [localInfo, setLocalInfo] = useState<CaptureInfo | null>(null)
+
+  // The remote track reports its real resolution a moment after negotiation.
+  // Poll it so the "recebendo" badge appears and stays current without
+  // requiring the user to click something else.
+  useEffect(() => {
+    if (!screenStream) {
+      setSelectedInfo(null)
+      return
+    }
+    const update = () => {
+      const next = captureInfo(screenStream)
+      setSelectedInfo((prev) =>
+        prev &&
+        prev.width === next.width &&
+        prev.height === next.height &&
+        prev.frameRate === next.frameRate
+          ? prev
+          : next,
+      )
+    }
+    update()
+    const timer = window.setInterval(update, 1000)
+    return () => window.clearInterval(timer)
+  }, [screenStream])
+
+  useEffect(() => {
+    if (!localShare) {
+      setLocalInfo(null)
+      return
+    }
+    const update = () => {
+      const next = captureInfo(localShare.stream)
+      setLocalInfo((prev) =>
+        prev &&
+        prev.width === next.width &&
+        prev.height === next.height &&
+        prev.frameRate === next.frameRate
+          ? prev
+          : next,
+      )
+    }
+    update()
+    const timer = window.setInterval(update, 1000)
+    return () => window.clearInterval(timer)
+  }, [localShare])
+  const shareNumber = (userId: string) =>
+    sharesOrdered.findIndex((share) => share.userId === userId) + 1
+  const localShareNumber = localShare ? shareNumber(localShare.userId) : 0
+
+  const requestSelectedQuality = useCallback(() => {
+    if (selectedShare) void session.requestFocusQuality(selectedShare.userId)
+  }, [selectedShare, session])
+
+  const selectShare = useCallback(
+    (userId: string) => {
+      setSelectedShareId(userId)
+      void session.requestFocusQuality(userId)
+    },
+    [session],
+  )
 
   const focusRef = useRef<HTMLDivElement>(null)
   const reactionTimers = useRef<Map<string, number>>(new Map())
@@ -145,10 +233,6 @@ export function Cinema({ session, onLeave }: Props) {
           reactionTimers.current.set(burst.id, timer)
           break
         }
-        case 'stream':
-          setScreenStream(event.stream ?? session.localStream ?? null)
-          if (!event.stream) setViewMode((mode) => (mode === 'sala' ? mode : 'sala'))
-          break
         case 'toast':
           pushToast(event.text, event.tone ?? 'info')
           break
@@ -204,6 +288,13 @@ export function Cinema({ session, onLeave }: Props) {
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [])
 
+  // If the last screen goes offline, there is nothing left to focus on.
+  useEffect(() => {
+    if (shares.length > 0) return
+    setViewMode((mode) => (mode === 'sala' ? mode : 'sala'))
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+  }, [shares.length])
+
   const closeFocus = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
     setViewMode('sala')
@@ -219,15 +310,15 @@ export function Cinema({ session, onLeave }: Props) {
       else if (element.webkitRequestFullscreen) await element.webkitRequestFullscreen()
       else throw new Error('unsupported')
       setViewMode('cheio')
-      void session.requestFocusQuality()
+      requestSelectedQuality()
       return true
     } catch {
       pushToast('Tela cheia não está disponível neste navegador. O modo foco continua.', 'warn')
       setViewMode('foco')
-      void session.requestFocusQuality()
+      requestSelectedQuality()
       return false
     }
-  }, [pushToast, session])
+  }, [pushToast, requestSelectedQuality])
 
   const toggleFullscreen = useCallback(async () => {
     if (document.fullscreenElement) {
@@ -255,8 +346,8 @@ export function Cinema({ session, onLeave }: Props) {
       return
     }
     setViewMode('foco')
-    void session.requestFocusQuality()
-  }, [screenStream, pushToast, session])
+    requestSelectedQuality()
+  }, [screenStream, pushToast, requestSelectedQuality])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -315,9 +406,7 @@ export function Cinema({ session, onLeave }: Props) {
     })
   }, [allProfiles, roomState.seats, session.hostUserId, session.self.userId])
 
-  const sharing = Boolean(roomState.sharing && screenStream)
   const areHost = session.isHost
-  const receivedInfo = !areHost && screenStream ? captureInfo(screenStream) : null
 
   const copyLink = async () => {
     const url = inviteUrl(session.self.roomId)
@@ -349,11 +438,9 @@ export function Cinema({ session, onLeave }: Props) {
     setBusyShare(true)
     setShareOpen(false)
     try {
-      const stream = await session.startShare(roomState.quality)
-      setScreenStream(stream)
-      setMuted(true)
+      const stream = await session.startShare(shareQuality)
+      setSelectedShareId(session.self.userId)
       const info = captureInfo(stream)
-      setCapture(info)
       if (info.frameRate > 0 && info.frameRate < 50) {
         pushToast(
           `A captura ficou em ${Math.round(info.frameRate)}fps. Para 60fps em jogos, compartilhe a janela do jogo em vez da guia.`,
@@ -380,15 +467,12 @@ export function Cinema({ session, onLeave }: Props) {
 
   const stopShare = async () => {
     await session.stopShare()
-    setScreenStream(null)
     setAudioWarning(false)
-    setCapture(null)
-    setViewMode('sala')
   }
 
   const changeQuality = async (quality: Quality) => {
     await session.setQuality(quality)
-    pushToast(`Modo ${QUALITY_PRESETS[quality].label} ativado.`, 'info')
+    pushToast(`Resolução ${QUALITY_PRESETS[quality].label} ativada.`, 'info')
   }
 
   const toggleLock = async () => {
@@ -450,30 +534,43 @@ export function Cinema({ session, onLeave }: Props) {
 
         <div className="topbar-meta">
           <span className="people-count" title="Pessoas na sala">
-            ● {people.length}/8
+            ● {people.length}/{MAX_USERS}
           </span>
           {roomState.locked && <span className="lock-badge">trancada</span>}
         </div>
 
         <div className="topbar-actions">
-          {areHost ? (
+          {localShare ? (
             <>
-              {sharing ? (
-                <button type="button" className="pbtn pbtn--danger pbtn--small" onClick={() => void stopShare()}>
-                  ■ Parar transmissão
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="pbtn pbtn--gold pbtn--small"
-                  onClick={() => setShareOpen(true)}
-                  disabled={busyShare}
-                >
-                  {busyShare ? 'Abrindo...' : 'Compartilhar tela'}
-                </button>
-              )}
+              <button
+                type="button"
+                className="pbtn pbtn--ghost pbtn--small"
+                onClick={() => selectShare(session.self.userId)}
+                aria-pressed={selectedIsLocal}
+              >
+                Minha tela
+              </button>
+              <button type="button" className="pbtn pbtn--danger pbtn--small" onClick={() => void stopShare()}>
+                ■ Parar
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="pbtn pbtn--gold pbtn--small"
+              onClick={() => {
+                setShareQuality(roomState.quality)
+                setShareOpen(true)
+              }}
+              disabled={busyShare}
+            >
+              {busyShare ? 'Abrindo...' : 'Compartilhar tela'}
+            </button>
+          )}
+          {areHost && (
+            <>
               <label className="quality-picker">
-                <span className="sr-only">Qualidade da transmissão</span>
+                <span className="sr-only">Resolução da transmissão</span>
                 <select
                   value={roomState.quality}
                   onChange={(event) => void changeQuality(event.target.value as Quality)}
@@ -495,7 +592,8 @@ export function Cinema({ session, onLeave }: Props) {
                 {roomState.locked ? '🔒' : '🔓'}
               </button>
             </>
-          ) : (
+          )}
+          {!areHost && (
             <span className={`watch-badge ${sharing ? 'is-live' : ''}`}>
               {sharing ? '● AO VIVO' : 'aguardando'}
             </span>
@@ -542,6 +640,30 @@ export function Cinema({ session, onLeave }: Props) {
 
       <main className="cinema-main">
         <div className="stage-column">
+          {sharesOrdered.length > 1 && (
+            <div className="share-tabs" role="tablist" aria-label="Salas transmitindo">
+              {sharesOrdered.map((share, index) => {
+                const person = allProfiles[share.userId]
+                const active = selectedShare?.userId === share.userId
+                return (
+                  <button
+                    key={share.userId}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`share-tab ${active ? 'is-active' : ''}`}
+                    onClick={() => selectShare(share.userId)}
+                    title={`Ver a tela de ${share.isLocal ? 'você' : person?.name ?? 'alguém'}`}
+                  >
+                    <span className="share-tab-num">Sala {index + 1}</span>
+                    <span className="share-tab-name">
+                      {share.isLocal ? 'você' : person?.name ?? 'alguém'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
           <div className="stage-wrap">
             <CinemaScene
               profiles={allProfiles}
@@ -550,15 +672,26 @@ export function Cinema({ session, onLeave }: Props) {
               hostId={session.hostUserId}
               sharing={sharing}
               stream={screenStream}
-              muted={areHost || viewMode !== 'sala' || muted}
+              muted={selectedIsLocal || viewMode !== 'sala' || muted}
               volume={volume}
               onSeatClick={(seat) => void session.requestSeat(seat)}
               onScreenClick={openFocus}
             />
-            {areHost && sharing && (
+            {localShare && (
               <div className="live-banner" role="status">
                 <span className="live-banner-dot" aria-hidden="true" />
-                <span className="live-banner-text">VOCÊ ESTÁ TRANSMITINDO</span>
+                <span className="live-banner-text">
+                  SUA SALA {localShareNumber} ESTÁ NO AR
+                </span>
+                {!selectedIsLocal && (
+                  <button
+                    type="button"
+                    className="pbtn pbtn--gold pbtn--small"
+                    onClick={() => selectShare(session.self.userId)}
+                  >
+                    Ver minha tela
+                  </button>
+                )}
                 <button
                   type="button"
                   className="pbtn pbtn--danger pbtn--small"
@@ -614,20 +747,20 @@ export function Cinema({ session, onLeave }: Props) {
             </div>
 
             <div className="control-group audio-controls">
-              {areHost && sharing && capture && (
+              {localShare && localInfo && localInfo.width > 0 && (
                 <span
-                  className={`capture-badge ${capture.frameRate > 0 && capture.frameRate < 50 ? 'is-warn' : ''}`}
+                  className={`capture-badge ${localInfo.frameRate > 0 && localInfo.frameRate < 50 ? 'is-warn' : ''}`}
                   title="Resolução e taxa de captura da sua tela"
                 >
-                  {capture.width}×{capture.height} · {Math.round(capture.frameRate)}fps
+                  sua tela {localInfo.width}×{localInfo.height} · {Math.round(localInfo.frameRate)}fps
                 </span>
               )}
-              {!areHost && sharing && receivedInfo && receivedInfo.width > 0 && (
+              {selectedShare && !selectedIsLocal && selectedInfo && selectedInfo.width > 0 && (
                 <span
-                  className={`capture-badge ${receivedInfo.width < 1280 ? 'is-warn' : ''}`}
+                  className={`capture-badge ${selectedInfo.width < 1280 ? 'is-warn' : ''}`}
                   title="Resolução e taxa que estão chegando até você"
                 >
-                  recebendo {receivedInfo.width}×{receivedInfo.height} · {Math.round(receivedInfo.frameRate)}fps
+                  recebendo {selectedInfo.width}×{selectedInfo.height} · {Math.round(selectedInfo.frameRate)}fps
                 </span>
               )}
               <button
@@ -736,14 +869,15 @@ export function Cinema({ session, onLeave }: Props) {
               </li>
             </ol>
 
+            <p className="quality-label">RESOLUÇÃO · TODAS A 60FPS</p>
             <div className="quality-options">
               {(Object.keys(QUALITY_PRESETS) as Quality[]).map((quality) => (
                 <button
                   key={quality}
                   type="button"
-                  className={`quality-option ${roomState.quality === quality ? 'is-active' : ''}`}
-                  onClick={() => void changeQuality(quality)}
-                  aria-pressed={roomState.quality === quality}
+                  className={`quality-option ${shareQuality === quality ? 'is-active' : ''}`}
+                  onClick={() => setShareQuality(quality)}
+                  aria-pressed={shareQuality === quality}
                 >
                   <strong>{QUALITY_PRESETS[quality].label}</strong>
                   <span>{QUALITY_PRESETS[quality].short}</span>
@@ -753,12 +887,15 @@ export function Cinema({ session, onLeave }: Props) {
             </div>
 
             <p className="tiny muted">
-              Todos os modos transmitem a 60fps e seguram a resolução cheia. O cinema escurece
-              durante a transmissão e, no modo foco, o app pede ao host a qualidade máxima. Em
-              tela cheia a imagem só ocupa o monitor: se o monitor do espectador tiver mais pixels
-              que o stream, o app mostra “ampliado” e só o modo 4K resolve. O 4K só sai em 4K se a
-              tela compartilhada for 4K — em malha P2P, use com 1 ou 2 pessoas. Conteúdo com DRM
-              (Netflix, Disney+, etc.) pode aparecer preto: o navegador bloqueia a captura.
+              Todo mundo pode colocar a própria tela na sala. Quando mais de uma pessoa
+              transmite, aparecem as abas Sala 1, Sala 2… até 12 e cada uma mostra a tela de
+              quem está transmitindo. Todas as resoluções transmitem a 60fps e seguram a
+              resolução cheia. No modo foco, o app pede a resolução máxima a quem está
+              transmitindo. Em tela cheia a imagem só ocupa o monitor: se o monitor do
+              espectador tiver mais pixels que o stream, o app mostra “ampliado” e só a opção
+              4K resolve. O 4K só sai em 4K se a tela compartilhada for 4K — em malha P2P, use
+              com 1 ou 2 pessoas. Conteúdo com DRM (Netflix, Disney+, etc.) pode aparecer preto:
+              o navegador bloqueia a captura.
             </p>
 
             <div className="modal-actions">
@@ -778,16 +915,23 @@ export function Cinema({ session, onLeave }: Props) {
         </div>
       )}
 
-      {viewMode !== 'sala' && screenStream && (
+      {viewMode !== 'sala' && screenStream && selectedShare && (
         <div ref={focusRef} className="focus-portal">
           <FocusView
             stream={screenStream}
             avatar={selfProfile.avatar}
             name={selfProfile.name}
+            shares={sharesOrdered.map((share) => ({
+              userId: share.userId,
+              name: allProfiles[share.userId]?.name ?? 'Alguém',
+              isLocal: share.isLocal,
+            }))}
+            selectedId={selectedShare.userId}
+            onSelectShare={selectShare}
             fullscreen={fullscreen}
-            muted={muted}
+            muted={muted || selectedIsLocal}
             volume={volume}
-            isHost={areHost}
+            canStop={selectedIsLocal && localShare !== null}
             onClose={closeFocus}
             onToggleFullscreen={() => void toggleFullscreen()}
             onToggleMute={() => setMuted((value) => !value)}

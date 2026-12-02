@@ -11,6 +11,7 @@ import type {
 } from 'trystero'
 import { APP_ID, MAX_USERS, QUALITY_PRESETS, REACTION_COOLDOWN_MS, TURN_CONFIG } from '../config'
 import type {
+  ActiveShare,
   ChatMessage,
   Profile,
   Quality,
@@ -40,7 +41,6 @@ type SalaRoom = Room & RolesPluginApi
 export type SessionEvent =
   | { type: 'chat'; message: ChatMessage }
   | { type: 'reaction'; burst: ReactionBurst }
-  | { type: 'stream'; stream: MediaStream | null }
   | { type: 'toast'; text: string; tone?: ToastTone }
   | { type: 'error'; code: RoomErrorCode | 'unknown'; message: string }
   | { type: 'host-left' }
@@ -56,7 +56,7 @@ export type SessionOptions = {
 const INITIAL_ROOM_STATE: RoomState = {
   seats: {},
   sharing: false,
-  quality: 'filme',
+  quality: '1080p',
   locked: false,
   startedAt: Date.now(),
 }
@@ -79,10 +79,28 @@ function isScreenMetadata(metadata: JsonValue | undefined): boolean {
   )
 }
 
+function isQuality(value: JsonValue | undefined): value is Quality {
+  return value === '720p' || value === '1080p' || value === '4k'
+}
+
+function readShareMeta(
+  metadata: JsonValue | undefined,
+  fallbackQuality: Quality,
+): { quality: Quality; startedAt: number } {
+  const raw = (metadata ?? {}) as { [key: string]: JsonValue }
+  return {
+    quality: isQuality(raw.quality) ? raw.quality : fallbackQuality,
+    startedAt:
+      typeof raw.startedAt === 'number' && Number.isFinite(raw.startedAt)
+        ? raw.startedAt
+        : Date.now(),
+  }
+}
+
 function errorMessage(error: RoomError): string {
   switch (error.code) {
     case 'room-full':
-      return 'A sala está cheia (8/8). Peça para alguém sair ou crie outra sala.'
+      return 'A sala está cheia (12/12). Peça para alguém sair ou crie outra sala.'
     case 'banned':
       return `Você foi removido da sala${error.reason ? `: ${error.reason}` : '.'}`
     case 'decrypt-failed':
@@ -109,9 +127,14 @@ export class SalaSession {
   readonly isHost: boolean
 
   localStream: MediaStream | null = null
-  remoteStream: MediaStream | null = null
 
   private profile: Profile
+  private localShareQuality: Quality | null = null
+  private localShareStartedAt = 0
+  private shares = new Map<string, ActiveShare>()
+  private sharesSnapshot: ActiveShare[] = []
+  private shareListeners = new Set<() => void>()
+  private watchedStreams = new WeakSet<MediaStream>()
   private eventListeners = new Set<(event: SessionEvent) => void>()
   private seatQueue: Promise<void> = Promise.resolve()
   private lastReactionAt = 0
@@ -190,10 +213,9 @@ export class SalaSession {
       validate: (next) =>
         Boolean(next) &&
         typeof next.seats === 'object' &&
-        (next.quality === 'filme' ||
-          next.quality === 'jogo' ||
-          next.quality === 'trabalho' ||
-          next.quality === 'ultra') &&
+        (next.quality === '720p' ||
+          next.quality === '1080p' ||
+          next.quality === '4k') &&
         Object.values(next.seats).every(
           (seat) => Number.isInteger(seat) && seat >= 0 && seat < SEATS.length,
         ),
@@ -221,6 +243,86 @@ export class SalaSession {
     return session
   }
 
+  /**
+   * Every screen currently on air, including the local one. The array is a
+   * stable snapshot so React can subscribe with useSyncExternalStore.
+   */
+  getShares = (): ActiveShare[] => this.sharesSnapshot
+
+  subscribeShares = (listener: () => void): (() => void) => {
+    this.shareListeners.add(listener)
+    return () => {
+      this.shareListeners.delete(listener)
+    }
+  }
+
+  private refreshShares() {
+    const next = [...this.shares.values()].sort(
+      (a, b) => a.startedAt - b.startedAt || a.userId.localeCompare(b.userId),
+    )
+    const changed =
+      next.length !== this.sharesSnapshot.length ||
+      next.some((share, index) => share !== this.sharesSnapshot[index])
+    if (!changed) return
+    this.sharesSnapshot = next
+    for (const listener of this.shareListeners) {
+      try {
+        listener()
+      } catch {
+        // A broken UI listener must not stop the media pipeline.
+      }
+    }
+  }
+
+  private upsertShare(share: ActiveShare) {
+    this.shares.set(share.userId, share)
+    this.refreshShares()
+  }
+
+  private removeShare(userId: string) {
+    if (!this.shares.has(userId)) return
+    this.shares.delete(userId)
+    this.refreshShares()
+  }
+
+  private addRemoteShare(stream: MediaStream, userId: string, metadata: JsonValue | undefined) {
+    if (!isScreenMetadata(metadata)) return
+    const current = this.shares.get(userId)
+    const meta = readShareMeta(metadata, this.roomState.get()?.quality ?? '1080p')
+    if (current?.stream === stream) {
+      this.upsertShare({ ...current, quality: meta.quality, startedAt: meta.startedAt })
+      return
+    }
+
+    this.upsertShare({
+      userId,
+      stream,
+      quality: meta.quality,
+      startedAt: meta.startedAt,
+      isLocal: false,
+    })
+
+    if (this.watchedStreams.has(stream)) return
+    this.watchedStreams.add(stream)
+    const cleanup = () => {
+      if (this.shares.get(userId)?.stream === stream) this.removeShare(userId)
+    }
+    const video = stream.getVideoTracks()[0]
+    if (video) {
+      video.addEventListener('ended', cleanup)
+    } else {
+      stream.addEventListener(
+        'addtrack',
+        () => {
+          const nextVideo = stream.getVideoTracks()[0]
+          if (nextVideo) nextVideo.addEventListener('ended', cleanup)
+        },
+        { once: true },
+      )
+    }
+    stream.addEventListener('inactive', cleanup)
+  }
+
   private emit(event: SessionEvent) {
     for (const listener of this.eventListeners) {
       try {
@@ -241,16 +343,18 @@ export class SalaSession {
       this.room.onUserJoin(
         ({ userId }) => {
           if (this.isHost) this.queueSeatWork(() => this.ensureSeat(userId))
-          if (this.isHost && this.localStream) {
+          if (this.localStream) {
             // A stream added before this peer connected is not automatically
-            // synced to late joiners. Re-add it for the newcomer, then apply
-            // the high-quality encoding once the sender exists.
+            // synced to late joiners. Every sharer re-adds their own stream
+            // for the newcomer, so multiple Salas also work after a late join.
             window.setTimeout(() => {
               const stream = this.localStream
               if (!stream) return
+              const quality = this.localShareQuality ?? this.quality
+              const startedAt = this.localShareStartedAt || Date.now()
               void this.room
-                .addStream(stream, { metadata: { kind: 'screen', quality: this.quality } })
-                .then(() => applyBitrate(this.room, stream, this.quality))
+                .addStream(stream, { metadata: { kind: 'screen', quality, startedAt } })
+                .then(() => applyBitrate(this.room, stream, quality))
                 .catch(() => undefined)
             }, 1500)
           }
@@ -270,6 +374,7 @@ export class SalaSession {
     this.unsubs.push(
       this.room.onUserLeave(({ userId }) => {
         if (this.isHost) this.queueSeatWork(() => this.removeSeat(userId))
+        this.removeShare(userId)
         if (userId === this.hostUserId && !this.isHost) {
           this.hostLeftTimer = setTimeout(() => {
             this.emit({ type: 'host-left' })
@@ -282,17 +387,8 @@ export class SalaSession {
     this.unsubs.push(
       this.room.onPeerStream(
         (stream, { userId, metadata }) => {
-          if (!userId || !isScreenMetadata(metadata)) return
-          this.remoteStream = stream
-          this.emit({ type: 'stream', stream })
-          for (const track of stream.getTracks()) {
-            track.addEventListener('ended', () => {
-              if (this.remoteStream === stream) {
-                this.remoteStream = null
-                this.emit({ type: 'stream', stream: null })
-              }
-            })
-          }
+          if (!userId) return
+          this.addRemoteShare(stream, userId, metadata)
         },
         { replay: true },
       ),
@@ -352,8 +448,8 @@ export class SalaSession {
 
     this.unsubs.push(
       this.focusAction.onMessage(() => {
-        if (!this.isHost || !this.localStream) return
-        void this.applyLiveQuality(this.quality)
+        if (!this.localStream) return
+        void this.applyLiveQuality(this.localShareQuality ?? this.quality)
       }),
     )
   }
@@ -462,18 +558,22 @@ export class SalaSession {
     await this.roomState.set((prev) => ({ ...prev, quality }))
     if (this.localStream) {
       await this.applyLiveQuality(quality)
-      await this.room.addStream(this.localStream, { metadata: { kind: 'screen', quality } })
+      await this.room.addStream(this.localStream, {
+        metadata: { kind: 'screen', quality, startedAt: this.localShareStartedAt || Date.now() },
+      })
       await applyBitrate(this.room, this.localStream, quality)
     }
   }
 
   /**
    * Reapplies capture and encoder settings without renegotiating. Focus mode
-   * calls this so the host sends the sharpest version its source allows.
+   * calls this so the selected sharer sends the sharpest version its source
+   * allows, no matter whether that sharer is the host or a guest.
    */
   async applyLiveQuality(quality: Quality) {
     const stream = this.localStream
     if (!stream) return
+    this.localShareQuality = quality
     const preset = QUALITY_PRESETS[quality]
     const track = stream.getVideoTracks()[0]
     if (track) {
@@ -490,15 +590,22 @@ export class SalaSession {
     }
     applyContentHint(stream, quality)
     await applyBitrate(this.room, stream, quality)
+    const current = this.shares.get(this.self.userId)
+    if (current) {
+      this.upsertShare({ ...current, quality })
+    }
   }
 
-  async requestFocusQuality() {
-    if (this.isHost) {
-      await this.applyLiveQuality(this.quality)
+  async requestFocusQuality(sharerId?: string) {
+    const target = sharerId ?? this.self.userId
+    if (target === this.self.userId) {
+      if (this.localStream) {
+        await this.applyLiveQuality(this.localShareQuality ?? this.quality)
+      }
       return
     }
     try {
-      await this.focusAction.send({ at: Date.now() })
+      await this.focusAction.send({ at: Date.now() }, { target })
     } catch {
       // Focus still works with the current stream if the request is lost.
     }
@@ -510,7 +617,7 @@ export class SalaSession {
   }
 
   async startShare(quality: Quality): Promise<MediaStream> {
-    if (!this.isHost) throw new Error('Só o host pode transmitir.')
+    if (this.localStream) await this.stopShare()
     const stream = await captureScreen(quality)
     const videoTrack = stream.getVideoTracks()[0]
     if (videoTrack) {
@@ -519,14 +626,41 @@ export class SalaSession {
         void this.stopShare()
       })
     }
+
+    const startedAt = Date.now()
     this.localStream = stream
-    await this.room.addStream(stream, { metadata: { kind: 'screen', quality } })
+    this.localShareQuality = quality
+    this.localShareStartedAt = startedAt
+    this.upsertShare({
+      userId: this.self.userId,
+      stream,
+      quality,
+      startedAt,
+      isLocal: true,
+    })
+
+    try {
+      await this.room.addStream(stream, { metadata: { kind: 'screen', quality, startedAt } })
+    } catch (error) {
+      this.localStream = null
+      this.localShareQuality = null
+      this.localShareStartedAt = 0
+      this.removeShare(this.self.userId)
+      stopStream(stream)
+      throw error
+    }
+
     await applyBitrate(this.room, stream, quality)
-    window.setTimeout(() => {
+    const retry = () => {
       const current = this.localStream
-      if (current) void applyBitrate(this.room, current, quality)
-    }, 1500)
-    await this.roomState.set((prev) => ({ ...prev, sharing: true, quality }))
+      if (current) void applyBitrate(this.room, current, this.localShareQuality ?? quality)
+    }
+    window.setTimeout(retry, 1500)
+    window.setTimeout(retry, 5000)
+
+    if (this.isHost) {
+      await this.roomState.set((prev) => ({ ...prev, sharing: true, quality }))
+    }
     return stream
   }
 
@@ -534,6 +668,9 @@ export class SalaSession {
     const stream = this.localStream
     if (!stream) return
     this.localStream = null
+    this.localShareQuality = null
+    this.localShareStartedAt = 0
+    this.removeShare(this.self.userId)
     this.room.removeStream(stream)
     stopStream(stream)
     if (this.isHost) {
@@ -564,7 +701,7 @@ export class SalaSession {
 
   get quality(): Quality {
     const quality = this.currentRoomState.quality
-    return quality in QUALITY_PRESETS ? quality : 'filme'
+    return quality in QUALITY_PRESETS ? quality : '1080p'
   }
 
   get seats(): Record<string, number> {

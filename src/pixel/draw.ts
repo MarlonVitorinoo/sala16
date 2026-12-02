@@ -98,6 +98,55 @@ function popcorn(ctx: Ctx, x: number, y: number) {
   rect(ctx, x + 5, y - 3, 2, 2, PALETTE.gold)
 }
 
+function drawCrown(ctx: Ctx, x: number, headTop: number, headW: number) {
+  const w = headW + 6
+  const left = x - w / 2
+  const bandY = headTop - 4
+
+  // band resting on the hair
+  rect(ctx, left, bandY, w, 3, PALETTE.gold)
+  rect(ctx, left + 1, bandY + 2, w - 2, 1, PALETTE.goldDark)
+  rect(ctx, left, bandY + 3, w, 1, PALETTE.goldDark)
+  // three main points
+  rect(ctx, left, bandY - 3, 3, 3, PALETTE.gold)
+  rect(ctx, x - 2, bandY - 5, 4, 5, PALETTE.gold)
+  rect(ctx, left + w - 3, bandY - 3, 3, 3, PALETTE.gold)
+  // two smaller points between them
+  rect(ctx, x - Math.round(w / 4) - 1, bandY - 2, 2, 2, PALETTE.gold)
+  rect(ctx, x + Math.round(w / 4) - 1, bandY - 2, 2, 2, PALETTE.gold)
+  // jewels
+  rect(ctx, x - 1, bandY, 2, 2, PALETTE.red)
+  rect(ctx, left + 2, bandY, 1, 1, PALETTE.cream)
+  rect(ctx, left + w - 3, bandY, 1, 1, PALETTE.cream)
+}
+
+function drawScepter(
+  ctx: Ctx,
+  x: number,
+  bodyTop: number,
+  bodyW: number,
+  bodyH: number,
+  skin: string,
+  outfit: string,
+) {
+  const staffX = x - bodyW / 2 - 6
+  const staffTop = bodyTop - 5
+  const staffH = bodyH + 9
+  const bodyLeft = x - bodyW / 2
+
+  // rod
+  rect(ctx, staffX, staffTop, 2, staffH, PALETTE.goldDark)
+  rect(ctx, staffX, staffTop, 1, staffH, PALETTE.gold)
+  // royal orb on top
+  rect(ctx, staffX - 2, staffTop - 5, 6, 4, PALETTE.gold)
+  rect(ctx, staffX - 1, staffTop - 6, 4, 1, PALETTE.gold)
+  rect(ctx, staffX - 1, staffTop - 4, 2, 1, PALETTE.cream)
+  rect(ctx, staffX - 1, staffTop - 1, 4, 1, PALETTE.goldDark)
+  // hand gripping the staff and the sleeve reaching from the body
+  rect(ctx, staffX - 1, staffTop + 6, 4, 3, skin)
+  rect(ctx, staffX + 3, staffTop + 6, Math.max(2, bodyLeft - staffX - 2), 3, outfit)
+}
+
 function drawCharacter(
   ctx: Ctx,
   seat: Seat,
@@ -105,6 +154,7 @@ function drawCharacter(
   time: number,
   isSelf: boolean,
   animate = true,
+  isHost = false,
 ) {
   const avatar = profile.avatar
   const hair = hairColor(avatar)
@@ -181,18 +231,24 @@ function drawCharacter(
   rect(ctx, x - bodyW / 2, bodyTop, bodyW, 1, PALETTE.screenGlow)
   ctx.globalAlpha = 1
 
+  // host wears a crown and holds a king's scepter
+  if (isHost) {
+    drawScepter(ctx, x, bodyTop, bodyW, bodyH, skin, outfit)
+    drawCrown(ctx, x, headTop, headW)
+  }
+
   // arm + popcorn on the right armrest
   rect(ctx, x + bodyW / 2 - 1, bodyTop + 4, 3, Math.max(3, bodyH - 2), outfit)
   popcorn(ctx, x + Math.round(seat.charW * 0.42), y + 4)
 
-  // wave when the person just sat down
-  if (animate && time - profile.joinedAt < 2600) {
+  // wave when the person just sat down (the host keeps the scepter still)
+  if (animate && !isHost && time - profile.joinedAt < 2600) {
     const wave = Math.round(Math.sin(time / 120) * 1.5)
     rect(ctx, x - bodyW / 2 - 4, bodyTop - 5 + wave, 3, 7, outfit)
     rect(ctx, x - bodyW / 2 - 5, bodyTop - 8 + wave, 4, 3, skin)
   }
 
-  if (isSelf) {
+  if (isSelf && !isHost) {
     // little marker above the head, drawn in canvas too
     rect(ctx, x - 1, headTop - 9, 2, 2, PALETTE.gold)
     rect(ctx, x - 3, headTop - 7, 6, 1, PALETTE.gold)
@@ -323,16 +379,15 @@ export function drawScene(ctx: Ctx, data: SceneData) {
       const hovered = data.hoverSeat === index
       seatBack(ctx, seat, Boolean(character), hovered)
       if (character) {
-        drawCharacter(ctx, seat, character.profile, data.time, character.isSelf, !data.sharing)
-        if (character.isHost) {
-          // tiny crown above the host
-          const cx = seat.x
-          const cy = seat.y - seat.charH - 4
-          rect(ctx, cx - 5, cy, 10, 2, PALETTE.gold)
-          rect(ctx, cx - 4, cy - 2, 2, 2, PALETTE.gold)
-          rect(ctx, cx, cy - 3, 2, 3, PALETTE.gold)
-          rect(ctx, cx + 3, cy - 2, 2, 2, PALETTE.gold)
-        }
+        drawCharacter(
+          ctx,
+          seat,
+          character.profile,
+          data.time,
+          character.isSelf,
+          !data.sharing,
+          character.isHost,
+        )
       } else if (hovered) {
         const x = seat.x
         const y = seat.y - 10

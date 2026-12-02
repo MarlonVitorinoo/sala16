@@ -77,7 +77,7 @@ export function Landing({ onCreate, onJoin }: Props) {
             </div>
             <ul className="hero-facts" aria-label="Destaques">
               <li>Sem conta</li>
-              <li>Até 8 pessoas</li>
+              <li>Até 12 pessoas</li>
               <li>Áudio do sistema</li>
               <li>Funciona no Brasil</li>
             </ul>
@@ -87,7 +87,8 @@ export function Landing({ onCreate, onJoin }: Props) {
             <div className="preview-label">PRÉVIA DA SALA</div>
             <CinemaScene profiles={DEMO_PROFILES} seats={DEMO_SEATS} demo interactive={false} />
             <p className="hero-screen-caption">
-              A tela grande mostra o que o host transmitir. Clique nela para ir ao modo foco.
+              A tela grande mostra a tela de quem estiver transmitindo. Clique nela para ir ao
+              modo foco.
             </p>
           </div>
         </section>
@@ -101,7 +102,10 @@ export function Landing({ onCreate, onJoin }: Props) {
           <article className="feature-card panel">
             <span className="feature-number">02</span>
             <h2>Coloque na tela</h2>
-            <p>O host compartilha a tela inteira, uma janela ou uma aba — com o áudio junto.</p>
+            <p>
+              Qualquer pessoa da sala compartilha a tela inteira, uma janela ou uma aba — com o
+              áudio junto. Quando mais de uma transmite, aparecem as abas Sala 1, Sala 2…
+            </p>
           </article>
           <article className="feature-card panel">
             <span className="feature-number">03</span>
@@ -117,8 +121,8 @@ export function Landing({ onCreate, onJoin }: Props) {
           </div>
           <div className="why-grid">
             <div>
-              <strong>Até 1080p60</strong>
-              <span>Filme em 1080p/30, jogo em 720p/60. Você escolhe o modo.</span>
+              <strong>Até 4K 60fps</strong>
+              <span>Escolha a resolução: 720p, 1080p ou 4K — sempre a 60fps.</span>
             </div>
             <div>
               <strong>Áudio de verdade</strong>

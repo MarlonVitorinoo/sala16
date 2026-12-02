@@ -1,3 +1,4 @@
+import { MAX_USERS } from '../config'
 import { seatByIndex, seatDisplayName } from '../lib/seats'
 
 export type PersonEntry = {
@@ -21,7 +22,7 @@ export function PeoplePanel({ people, isHost, onKick, onPickSeat, onClose }: Pro
   return (
     <aside className="people-panel panel" aria-label="Pessoas na sala">
       <header className="panel-head">
-        <h2>NA SALA · {people.length}/8</h2>
+        <h2>NA SALA · {people.length}/{MAX_USERS}</h2>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar pessoas">
           ✕
         </button>

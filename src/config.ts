@@ -2,7 +2,7 @@ import type { AvatarConfig, Quality } from './types'
 
 export const APP_ID = 'japaflow.github.io/sala16'
 export const APP_NAME = 'SALA 16'
-export const MAX_USERS = 8
+export const MAX_USERS = 12
 export const MAX_SEATS = 12
 
 export const STAGE_W = 480
@@ -77,10 +77,21 @@ type QualityPreset = {
 }
 
 export const QUALITY_PRESETS: Record<Quality, QualityPreset> = {
-  filme: {
-    label: 'Filme',
-    short: '1080p · 60fps',
-    hint: 'Full HD nítido, com bitrate alto para filmes e séries.',
+  '720p': {
+    label: '720p',
+    short: 'HD · 60fps',
+    hint: 'Mais leve, para internet fraca ou telas pequenas.',
+    width: 1280,
+    height: 720,
+    frameRate: 60,
+    maxBitrate: 6_000_000,
+    contentHint: 'detail',
+    degradationPreference: 'maintain-resolution',
+  },
+  '1080p': {
+    label: '1080p',
+    short: 'Full HD · 60fps',
+    hint: 'O padrão: nítido e fluido para filmes, jogos e trabalho.',
     width: 1920,
     height: 1080,
     frameRate: 60,
@@ -88,31 +99,9 @@ export const QUALITY_PRESETS: Record<Quality, QualityPreset> = {
     contentHint: 'detail',
     degradationPreference: 'maintain-resolution',
   },
-  jogo: {
-    label: 'Jogo',
-    short: '1080p · 60fps',
-    hint: 'Full HD fluido para jogos, mantendo a resolução.',
-    width: 1920,
-    height: 1080,
-    frameRate: 60,
-    maxBitrate: 20_000_000,
-    contentHint: 'motion',
-    degradationPreference: 'maintain-resolution',
-  },
-  trabalho: {
-    label: 'Trabalho',
-    short: '1080p · 60fps',
-    hint: 'Texto nítido para slides, código e reuniões.',
-    width: 1920,
-    height: 1080,
-    frameRate: 60,
-    maxBitrate: 16_000_000,
-    contentHint: 'text',
-    degradationPreference: 'maintain-resolution',
-  },
-  ultra: {
+  '4k': {
     label: '4K',
-    short: '2160p · 60fps',
+    short: 'Ultra HD · 60fps',
     hint: '4K de verdade. Precisa de monitor 4K e upload muito forte.',
     width: 3840,
     height: 2160,

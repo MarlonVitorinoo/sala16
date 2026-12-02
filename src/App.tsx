@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Landing } from './components/Landing'
 import { Setup } from './components/Setup'
 import { Cinema } from './components/Cinema'
+import { ChristmasSnow, useChristmasSeason } from './components/Christmas'
 import { SalaSession } from './lib/room'
 import { inviteUrl, roomIdFromHash } from './lib/ids'
 import type { Profile } from './types'
@@ -17,6 +19,12 @@ export default function App() {
     const roomId = roomIdFromHash()
     return roomId ? { name: 'setup', mode: 'join', roomId } : { name: 'landing' }
   })
+  const christmas = useChristmasSeason()
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('christmas', christmas)
+    return () => document.documentElement.classList.remove('christmas')
+  }, [christmas])
 
   useEffect(() => {
     const onHashChange = () => {
@@ -56,17 +64,17 @@ export default function App() {
     setRoute({ name: 'landing' })
   }
 
+  let screen: ReactNode
+
   if (route.name === 'landing') {
-    return (
+    screen = (
       <Landing
         onCreate={() => setRoute({ name: 'setup', mode: 'create' })}
         onJoin={() => setRoute({ name: 'setup', mode: 'join' })}
       />
     )
-  }
-
-  if (route.name === 'setup') {
-    return (
+  } else if (route.name === 'setup') {
+    screen = (
       <Setup
         mode={route.mode}
         initialRoomId={route.roomId}
@@ -78,10 +86,8 @@ export default function App() {
         onEnter={(profile, roomId) => void enter(profile, route.mode, roomId)}
       />
     )
-  }
-
-  if (route.name === 'connecting') {
-    return (
+  } else if (route.name === 'connecting') {
+    screen = (
       <div className="connecting-screen">
         <div className="connecting-card panel">
           <div className="projector" aria-hidden="true">
@@ -101,7 +107,14 @@ export default function App() {
         </div>
       </div>
     )
+  } else {
+    screen = <Cinema session={route.session} onLeave={() => void leave(route.session)} />
   }
 
-  return <Cinema session={route.session} onLeave={() => void leave(route.session)} />
+  return (
+    <>
+      {christmas && <ChristmasSnow />}
+      {screen}
+    </>
+  )
 }

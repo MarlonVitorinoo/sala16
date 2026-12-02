@@ -2,15 +2,15 @@
 
 **No ar:** https://marlonvitorinoo.github.io/sala16/
 
-Cinema privado no navegador: o host compartilha a tela com áudio, cada pessoa escolhe um personagem e um assento, e todos assistem juntos na tela grande.
+Cinema privado no navegador: qualquer pessoa da sala pode compartilhar a própria tela com áudio, cada uma escolhe um personagem e um assento, e todos assistem juntos na tela grande.
 
 **Criado por Marlon Vitorino.**
 
 - Site: GitHub Pages (estático, sem servidor de vídeo)
 - Vídeo: WebRTC ponto a ponto via [Trystero](https://github.com/dmotz/trystero)
 - Contas: nenhuma. A sala é um link privado.
-- Capacidade: até 8 pessoas por sala, 12 assentos desenhados.
-- Modos de transmissão: Filme, Jogo, Trabalho e **4K** — todos a **60fps**.
+- Capacidade: até 12 pessoas por sala, uma por assento desenhado.
+- Resoluções de transmissão: **720p**, **1080p** e **4K** — todas a **60fps**.
 
 ## O que já funciona
 
@@ -18,13 +18,14 @@ Cinema privado no navegador: o host compartilha a tela com áudio, cada pessoa e
 - Escolher nome, cabelo, cor de cabelo, roupa e tom de pele.
 - Cinema em pixel art 16-bit com personagens sentados e a tela grande.
 - Modo **Sala**, **Foco** e **Tela cheia**.
-- Compartilhar tela com áudio do sistema, com detecção de áudio ausente.
-- Quatro presets de qualidade a 60fps, todos com resolução e bitrate próprios.
-- Quem entra depois da transmissão começar recebe o stream automaticamente.
+- Host e convidados podem compartilhar a tela com áudio do sistema, com detecção de áudio ausente.
+- Três resoluções a 60fps, cada uma com bitrate próprio.
+- Quem entra depois da transmissão começar recebe todas as telas ativas automaticamente.
 - Cinema escurece durante a transmissão e os personagens ficam parados.
 - Chat, reações flutuantes, troca de assento e expulsão pelo host.
-- Host pode trancar a entrada e parar a transmissão por um botão dentro do app.
-- Aviso com a captura real do host e com a resolução/fps que chega para cada convidado.
+- Host pode trancar a entrada; qualquer pessoa pode parar a própria transmissão por um botão dentro do app.
+- Aviso com a captura real de quem transmite e com a resolução/fps que chega para cada espectador.
+- Salas 1, 2, 3… até 12 aparecem quando mais de uma pessoa transmite; clicar troca a tela exibida no cinema e no foco.
 - Sem cadastro, sem instalação e sem catálogo público de salas.
 
 ## Rodar localmente
@@ -55,15 +56,21 @@ A barra “O http://… está compartilhando sua tela” é uma proteção obrig
 
 ### 60fps de verdade
 
-Todos os presets pedem 60fps ao navegador. O host vê no rodapé da sala a resolução e o fps que o Chrome realmente entregou (ex.: `1920×1080 · 60fps`). Se aparecer 30fps, o navegador ou a fonte limitou a captura — normalmente acontece ao compartilhar uma guia em vez de uma janela/tela. Feche a transmissão e compartilhe a janela do jogo para tentar novamente.
+Todas as resoluções pedem 60fps ao navegador. Quem transmite vê no rodapé da sala a resolução e o fps que o Chrome realmente entregou (ex.: `1920×1080 · 60fps`). Se aparecer 30fps, o navegador ou a fonte limitou a captura — normalmente acontece ao compartilhar uma guia em vez de uma janela/tela. Feche a transmissão e compartilhe a janela do jogo para tentar novamente.
 
-O modo **Filme/Trabalho** usa `maintain-resolution`: o Chrome segura a resolução cheia em vez de baixar para 720p ou 480p para salvar fps. Ao entrar em **Foco** ou **Tela cheia**, o app pede ao host para reaplicar a captura e o bitrate máximos, então a imagem grande usa a melhor qualidade que a fonte permite.
+Todos as resoluções usam `maintain-resolution`: o Chrome segura a resolução cheia em vez de baixar para 720p ou 480p para salvar fps. Ao entrar em **Foco** ou **Tela cheia**, o app pede a quem está transmitindo para reaplicar a captura e o bitrate máximos, então a imagem grande usa a melhor qualidade que a fonte permite.
 
-O host vê a captura real (ex.: `1920×1080 · 60fps`) e cada convidado vê no rodapé o que está chegando (ex.: `recebendo 1920×1080 · 60fps`). Se esse número vier menor que 1280 px, o Chrome reduziu a transmissão por falta de banda — nesse caso, use cabo, feche downloads ou diminua o preset.
+Quem transmite vê a captura real (ex.: `1920×1080 · 60fps`) e cada espectador vê no rodapé o que está chegando (ex.: `recebendo 1920×1080 · 60fps`). Se esse número vier menor que 1280 px, o Chrome reduziu a transmissão por falta de banda — nesse caso, use cabo, feche downloads ou diminua a resolução.
 
-No modo foco, o selo mostra `ampliado` quando o monitor do espectador tem mais pixels que o stream. Isso é física, não bug: 1080p num monitor 4K é esticado. A única forma de ganhar nitidez real nesse caso é o host transmitir em 4K — o que exige uma tela 4K e upload forte.
+No modo foco, o selo mostra `ampliado` quando o monitor do espectador tem mais pixels que o stream. Isso é física, não bug: 1080p num monitor 4K é esticado. A única forma de ganhar nitidez real nesse caso é quem está transmitindo usar a resolução 4K — o que exige uma tela 4K e upload forte.
 
-O **4K** só sai em 4K se você compartilhar uma tela 4K e tiver upload de sobra. Como o vídeo é P2P em malha, o host envia uma cópia para cada pessoa: 4K funciona bem com 1 ou 2 espectadores; em salas cheias, 1080p60 é mais realista.
+O **4K** só sai em 4K se você compartilhar uma tela 4K e tiver upload de sobra. Como o vídeo é P2P em malha, cada pessoa que transmite envia uma cópia para cada espectador: 4K funciona bem com 1 ou 2 espectadores; em salas cheias, 1080p60 é mais realista.
+
+## Tema de Natal automático
+
+Entre **1º de dezembro e 6 de janeiro** (horário local), a interface ganha neve caindo sobre a tela, camada de neve no topo dos painéis, luzes na barra superior, uma árvore ao lado da marca e um floco antes dos títulos. Fora desse período o tema desliga sozinho: um timer recalculado à meia-noite remove a decoração mesmo se a aba ficar aberta durante a virada. Nada é salvo no navegador e não existe botão para ligar/desligar — é só data.
+
+Quem prefere menos animação mantém o visual, mas a neve caindo é escondida pelo `prefers-reduced-motion`.
 
 ## Deploy no GitHub Pages
 
@@ -85,7 +92,7 @@ O TURN fica **desligado por padrão** de propósito: um TURN morto faz o Tryster
 ## Limites conhecidos
 
 - O host precisa ficar com a aba aberta e conectada. Se ele sair, a sessão termina.
-- Até 8 pessoas. Acima disso, o upload do host e a malha P2P pesam.
+- Até 12 pessoas, uma por assento. Com várias transmissões ao mesmo tempo, o upload de cada sharer e a malha P2P pesam.
 - Conteúdo com DRM (Netflix, Disney+, etc.) pode aparecer preto: o navegador bloqueia a captura.
 - Não há gravação nem chat de voz; para voz, o Discord continua funcionando.
 - Safari e navegadores móveis têm suporte limitado a compartilhamento de tela.
