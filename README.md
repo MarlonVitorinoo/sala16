@@ -58,7 +58,7 @@ A barra “O http://… está compartilhando sua tela” é uma proteção obrig
 
 Todas as resoluções pedem 60fps ao navegador. Quem transmite vê no rodapé da sala a resolução e o fps que o Chrome realmente entregou (ex.: `1920×1080 · 60fps`). Se aparecer 30fps, o navegador ou a fonte limitou a captura — normalmente acontece ao compartilhar uma guia em vez de uma janela/tela. Feche a transmissão e compartilhe a janela do jogo para tentar novamente.
 
-Todos as resoluções usam `maintain-resolution`: o Chrome segura a resolução cheia em vez de baixar para 720p ou 480p para salvar fps. Ao entrar em **Foco** ou **Tela cheia**, o app pede a quem está transmitindo para reaplicar a captura e o bitrate máximos, então a imagem grande usa a melhor qualidade que a fonte permite.
+Todas as resoluções usam `maintain-resolution`: o Chrome segura a resolução cheia em vez de baixar para 720p ou 480p para salvar fps. Ao entrar em **Foco** ou **Tela cheia**, o app pede a quem está transmitindo para reaplicar a captura e o bitrate máximos, então a imagem grande usa a melhor qualidade que a fonte permite.
 
 Quem transmite vê a captura real (ex.: `1920×1080 · 60fps`) e cada espectador vê no rodapé o que está chegando (ex.: `recebendo 1920×1080 · 60fps`). Se esse número vier menor que 1280 px, o Chrome reduziu a transmissão por falta de banda — nesse caso, use cabo, feche downloads ou diminua a resolução.
 
