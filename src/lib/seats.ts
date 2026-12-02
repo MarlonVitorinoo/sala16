@@ -12,22 +12,29 @@ export type Seat = {
   charH: number
 }
 
+/**
+ * Four seats per row, three rows deep (back, middle, front). Rows 0 and 2
+ * share the same columns; row 1 sits half a seat to the right so the heads
+ * and tags of the back rows peek through the gaps. The 88px pitch spreads
+ * each row across the stage instead of piling everyone in the middle, and
+ * the whole block is shifted so the union of the rows is centered.
+ */
 const ROWS = [
   {
-    y: 176,
+    y: 174,
     seatW: 48,
     seatH: 30,
     charW: 22,
     charH: 30,
-    centers: [132, 204, 276, 348],
+    centers: [88, 176, 264, 352],
   },
   {
-    y: 204,
+    y: 198,
     seatW: 56,
     seatH: 34,
     charW: 26,
     charH: 34,
-    centers: [126, 202, 278, 354],
+    centers: [132, 220, 308, 396],
   },
   {
     y: 232,
@@ -35,7 +42,7 @@ const ROWS = [
     seatH: 38,
     charW: 30,
     charH: 38,
-    centers: [120, 200, 280, 360],
+    centers: [88, 176, 264, 352],
   },
 ] as const
 

@@ -2,7 +2,6 @@ import armchair from '../assets/xmas/armchair.png'
 import filmReel from '../assets/xmas/film-reel.png'
 import garland from '../assets/xmas/garland-bow.png'
 import gifts from '../assets/xmas/gifts.png'
-import hat from '../assets/xmas/hat.png'
 import lantern from '../assets/xmas/lantern.png'
 import logo from '../assets/xmas/logo-sala16.png'
 import popcorn from '../assets/xmas/popcorn.png'
@@ -16,7 +15,6 @@ export const xmasArt = {
   filmReel,
   garland,
   gifts,
-  hat,
   lantern,
   logo,
   popcorn,
@@ -52,7 +50,6 @@ export function PreviewChristmasDecor() {
     <div className="xmas-decor xmas-preview-decor" aria-hidden="true">
       <span className="xmas-ice xmas-ice--preview" />
       <img className="xmas-garland" src={garland} alt="" />
-      <img className="xmas-preview-hat" src={hat} alt="" />
       <img className="xmas-lantern xmas-lantern--left" src={lantern} alt="" />
       <img className="xmas-lantern xmas-lantern--right" src={lantern} alt="" />
     </div>

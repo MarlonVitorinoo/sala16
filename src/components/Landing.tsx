@@ -19,31 +19,76 @@ const DEMO_PROFILES: Record<string, Profile> = {
   ana: {
     name: 'Ana',
     joinedAt: Date.now() - 20_000,
-    avatar: { character: 12 },
+    avatar: { character: 2 },
   },
   bia: {
     name: 'Bia',
     joinedAt: Date.now() - 20_000,
-    avatar: { character: 14 },
+    avatar: { character: 4 },
   },
   caio: {
     name: 'Caio',
     joinedAt: Date.now() - 20_000,
-    avatar: { character: 8 },
+    avatar: { character: 6 },
   },
   duda: {
     name: 'Duda',
     joinedAt: Date.now() - 20_000,
-    avatar: { character: 6 },
+    avatar: { character: 8 },
   },
   edu: {
     name: 'Edu',
     joinedAt: Date.now() - 20_000,
-    avatar: { character: 7 },
+    avatar: { character: 10 },
+  },
+  lia: {
+    name: 'Lia',
+    joinedAt: Date.now() - 20_000,
+    avatar: { character: 12 },
+  },
+  rui: {
+    name: 'Rui',
+    joinedAt: Date.now() - 20_000,
+    avatar: { character: 14 },
+  },
+  nina: {
+    name: 'Nina',
+    joinedAt: Date.now() - 20_000,
+    avatar: { character: 16 },
+  },
+  teo: {
+    name: 'Teo',
+    joinedAt: Date.now() - 20_000,
+    avatar: { character: 18 },
+  },
+  ivo: {
+    name: 'Ivo',
+    joinedAt: Date.now() - 20_000,
+    avatar: { character: 20 },
+  },
+  zoe: {
+    name: 'Zoe',
+    joinedAt: Date.now() - 20_000,
+    avatar: { character: 1 },
   },
 }
 
-const DEMO_SEATS = { rei: 0, ana: 2, bia: 5, caio: 6, duda: 9, edu: 11 }
+// Back row (0-3), middle row (4-7), front row (8-11). The host sits in the
+// front row so the crown and the host tag are clearly visible in the preview.
+const DEMO_SEATS = {
+  nina: 0,
+  teo: 1,
+  ivo: 2,
+  zoe: 3,
+  duda: 4,
+  edu: 5,
+  lia: 6,
+  rui: 7,
+  ana: 8,
+  bia: 9,
+  rei: 10,
+  caio: 11,
+}
 
 type Props = {
   christmas: boolean
@@ -109,7 +154,10 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
               </button>
             </div>
             <ul className="hero-facts" aria-label="Destaques">
-              <li>Sem conta</li>
+              <li>
+                <img className="fact-icon" src={uiIcons.noAccount} alt="" />
+                Sem conta
+              </li>
               <li>
                 <img className="fact-icon" src={uiIcons.people} alt="" />
                 Até 12 pessoas
@@ -118,7 +166,10 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
                 <img className="fact-icon" src={uiIcons.sound} alt="" />
                 Áudio do sistema
               </li>
-              <li>Funciona no Brasil</li>
+              <li>
+                <img className="fact-icon" src={uiIcons.brazil} alt="" />
+                Funciona no Brasil
+              </li>
             </ul>
           </div>
 
@@ -208,7 +259,10 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
               <span>O app confere se o áudio foi capturado antes de você começar.</span>
             </div>
             <div>
-              <strong>Sem conta</strong>
+              <strong>
+                <img className="why-icon" src={uiIcons.noAccount} alt="" />
+                Sem conta
+              </strong>
               <span>Quem assiste só abre o link. Nada de cadastro, download ou login.</span>
             </div>
             <div>

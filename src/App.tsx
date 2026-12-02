@@ -114,7 +114,7 @@ export default function App() {
 
   return (
     <>
-      {christmas && <ChristmasSnow />}
+      {christmas && route.name !== 'cinema' && <ChristmasSnow />}
       {screen}
     </>
   )

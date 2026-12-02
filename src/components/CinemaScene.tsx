@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MAX_SEATS, SCREEN, STAGE_H, STAGE_W } from '../config'
 import type { Profile } from '../types'
 import { SEATS, seatAtPoint } from '../lib/seats'
-import { drawScene, seatCharacterHeight, type SceneCharacter } from '../pixel/draw'
+import { drawScene, seatFullTop, type SceneCharacter } from '../pixel/draw'
 
 type Props = {
   profiles: Record<string, Profile>
@@ -51,6 +51,15 @@ export function CinemaScene({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const [hoverSeat, setHoverSeat] = useState<number | null>(null)
+  const [narrow, setNarrow] = useState(false)
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 640px)')
+    const sync = () => setNarrow(query.matches)
+    sync()
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
 
   const characters: SceneCharacter[] = []
   for (const [userId, seatIndex] of Object.entries(seats)) {
@@ -65,6 +74,9 @@ export function CinemaScene({
       isHost: userId === hostId,
     })
   }
+  // Keep DOM tags in the same back-to-front order as the canvas so a front
+  // row's tag always paints over the row behind it.
+  characters.sort((a, b) => a.seat.index - b.seat.index)
 
   const stateRef = useRef({ characters, hoverSeat, demo, sharing })
   stateRef.current = { characters, hoverSeat, demo, sharing }
@@ -130,7 +142,10 @@ export function CinemaScene({
     const seat = seatAtPoint(point.x, point.y)
     if (!seat) return
     const occupied = characters.some((c) => c.seat.index === seat.index)
-    if (!occupied && seat.index < MAX_SEATS) onSeatClick?.(seat.index)
+    if (!occupied && seat.index < MAX_SEATS) {
+      setHoverSeat(null)
+      onSeatClick?.(seat.index)
+    }
   }
 
   const occupiedCount = characters.length
@@ -193,17 +208,36 @@ export function CinemaScene({
 
         {characters.map((character) => {
           const seat = character.seat
-          const spriteTop = seat.y + 4 - seatCharacterHeight(seat)
-          const tagTop = ((spriteTop + 2) / STAGE_H) * 100
+          // Keep the tag just above the full sprite box so it never clips a
+          // crown or hat tip; the CSS transform puts the tag's bottom edge at
+          // this top. The far row gets one extra pixel of clearance so its
+          // tags clear the row in front without touching.
+          const tagTop = ((seatFullTop(seat) - (seat.row === 0 ? 2 : 1)) / STAGE_H) * 100
           const tagLeft = (seat.x / STAGE_W) * 100
           return (
             <span
               key={character.userId}
               className={`name-tag ${character.isSelf ? 'is-self' : ''} ${character.isHost ? 'is-host' : ''}`}
-              style={{ left: `${tagLeft}%`, top: `${tagTop}%` }}
+              // Keep tags narrow enough to fit between the half-seat offset
+              // columns, and slightly tighter on phones so twelve names stay
+              // readable without touching. The bottom edge still sits above
+              // the crown/hat.
+              style={{
+                left: `${tagLeft}%`,
+                top: `${tagTop}%`,
+                lineHeight: 1.05,
+                fontSize: narrow ? '8px' : 'clamp(8px, 0.8vw, 11px)',
+                padding: narrow ? '0 3px' : '1px 4px',
+                gap: narrow ? 2 : 3,
+                maxWidth: '16%',
+              }}
             >
               {character.profile.name}
-              {character.isSelf && <span className="tag-you">você</span>}
+              {character.isSelf && (
+                <span className="tag-you" style={{ fontSize: '0.72em' }}>
+                  você
+                </span>
+              )}
             </span>
           )
         })}

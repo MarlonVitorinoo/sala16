@@ -44,62 +44,94 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
   }
 }
 
-function seatBack(ctx: Ctx, seat: Seat, occupied: boolean, hovered: boolean) {
-  const { x, y, seatW, seatH } = seat
-  const left = x - seatW / 2
-  const velvet = occupied ? PALETTE.velvet : mix(PALETTE.velvet, PALETTE.deep, 0.35)
-  const top = occupied ? PALETTE.velvetLight : mix(PALETTE.velvetLight, PALETTE.deep, 0.4)
-  const arm = occupied ? PALETTE.velvetDark : mix(PALETTE.velvetDark, PALETTE.deep, 0.4)
+/**
+ * Full sprites already contain the character seated in front of the chair, so
+ * one image replaces the old chair + bust pair. The far row is a little
+ * smaller to stay below the screen frame; the front row grows toward the
+ * camera. Every row fits inside the 88px seat pitch and the stage bottom.
+ */
+const FULL_ROW_HEIGHT = [54, 66, 78] as const
 
-  // feet / base
-  rect(ctx, left + 3, y + seatH - 4, seatW - 6, 4, '#2a0a15')
-  // armrests
-  rect(ctx, left - 4, y + 8, 6, seatH - 8, arm)
-  rect(ctx, left + seatW - 2, y + 8, 6, seatH - 8, arm)
-  // seat back body, with cut corners
-  rect(ctx, left + 2, y + 1, seatW - 4, seatH - 2, velvet)
-  rect(ctx, left, y + 3, seatW, seatH - 5, velvet)
-  rect(ctx, left + 2, y, seatW - 4, 4, top)
-  // tufting lines
-  rect(ctx, left + 4, y + 8, seatW - 8, 1, mix(velvet, PALETTE.ink, 0.35))
-  rect(ctx, left + 6, y + seatH - 8, seatW - 12, 1, mix(velvet, PALETTE.ink, 0.35))
-  // gold trim
-  rect(ctx, left + 2, y, seatW - 4, 1, hovered ? PALETTE.gold : PALETTE.goldDark)
-  rect(ctx, left - 4, y + 8, 6, 1, hovered ? PALETTE.gold : PALETTE.goldDark)
-  rect(ctx, left + seatW - 2, y + 8, 6, 1, hovered ? PALETTE.gold : PALETTE.goldDark)
+/**
+ * Keep the front row a couple of pixels above the canvas edge so the chair
+ * base is never clipped by the stage frame.
+ */
+const STAGE_BOTTOM_MARGIN = 2
 
-  if (hovered) {
-    ctx.globalAlpha = 0.55
-    rect(ctx, left + 3, y + 5, seatW - 6, 2, PALETTE.gold)
-    ctx.globalAlpha = 1
+function seatBase(seat: Seat): number {
+  return Math.min(STAGE_H - STAGE_BOTTOM_MARGIN, seat.y + seat.seatH)
+}
+
+export type SeatFullBox = {
+  x: number
+  y: number
+  w: number
+  h: number
+  base: number
+}
+
+/** Screen-space box of the full character + chair sprite for a seat. */
+export function seatFullBox(seat: Seat, sprite?: HTMLImageElement): SeatFullBox {
+  const h = FULL_ROW_HEIGHT[seat.row] ?? FULL_ROW_HEIGHT[1]
+  const aspect =
+    sprite && sprite.naturalWidth > 0 && sprite.naturalHeight > 0
+      ? sprite.naturalWidth / sprite.naturalHeight
+      : 0.66
+  const w = Math.max(1, Math.round(h * aspect))
+  const base = seatBase(seat)
+  return {
+    x: Math.round(seat.x - w / 2),
+    y: base - h,
+    w,
+    h,
+    base,
   }
 }
 
-/** Height of a seated character for its row, in stage pixels. */
-export function seatCharacterHeight(seat: Seat): number {
-  return Math.round(seat.charH * (seat.row === 0 ? 0.82 : seat.row === 1 ? 0.9 : 1))
+/**
+ * Top of the full sprite, in stage pixels. The name tag hangs from this line
+ * so hats, hair and the king's crown always stay clear.
+ */
+export function seatFullTop(seat: Seat): number {
+  return seatBase(seat) - (FULL_ROW_HEIGHT[seat.row] ?? FULL_ROW_HEIGHT[1])
 }
 
-function drawCharacter(
-  ctx: Ctx,
-  seat: Seat,
-  profile: Profile,
-  time: number,
-  animate = true,
-  isHost = false,
-) {
-  const sprite = getSprite(isHost ? KING.body : characterAt(profile.avatar.character).body)
-  if (!sprite.complete || sprite.naturalWidth === 0 || sprite.naturalHeight === 0) return
+/**
+ * Empty seats have no chair: only a faint dotted base line marks the spot,
+ * and hovering adds the gold "+" that says the seat is clickable.
+ */
+function emptySeatMarker(ctx: Ctx, seat: Seat, hovered: boolean) {
+  const y = seatBase(seat) - 1
+  const half = Math.max(8, Math.round(seat.seatW * 0.28))
 
-  const h = seatCharacterHeight(seat)
-  const w = Math.round(h * (sprite.naturalWidth / sprite.naturalHeight))
-  const bob = animate ? Math.round(Math.sin(time / 650 + seat.index * 0.9)) : 0
-  const bottom = seat.y + 4 + bob
-  const x = Math.round(seat.x - w / 2)
-  const y = Math.round(bottom - h)
+  ctx.globalAlpha = hovered ? 0.9 : 0.32
+  for (let dx = -half; dx <= half; dx += 4) {
+    rect(ctx, seat.x + dx, y, 2, 1, hovered ? PALETTE.gold : PALETTE.goldDark)
+  }
+
+  if (hovered) {
+    const cy = seat.y - Math.round(seat.charH * 0.45)
+    rect(ctx, seat.x - 1, cy - 5, 3, 11, PALETTE.gold)
+    rect(ctx, seat.x - 5, cy - 1, 11, 3, PALETTE.gold)
+  }
+  ctx.globalAlpha = 1
+}
+
+function drawFullCharacter(ctx: Ctx, seat: Seat, profile: Profile, isHost = false) {
+  const sprite = getSprite(isHost ? KING.full : characterAt(profile.avatar.character).full)
+  const box = seatFullBox(seat, sprite)
+
+  if (!sprite.complete || sprite.naturalWidth === 0 || sprite.naturalHeight === 0) {
+    // The image may still be decoding on the first frames. Keep a neutral
+    // chair silhouette so the seat does not pop in from a transparent hole.
+    const chairH = Math.max(6, Math.round(box.h * 0.3))
+    rect(ctx, box.x, box.y + box.h - chairH, box.w, chairH, PALETTE.velvetDark)
+    rect(ctx, box.x, box.y + box.h - chairH, box.w, 1, PALETTE.goldDark)
+    return
+  }
 
   ctx.imageSmoothingEnabled = false
-  ctx.drawImage(sprite, x, y, w, h)
+  ctx.drawImage(sprite, box.x, box.y, box.w, box.h)
 }
 
 function drawScreen(ctx: Ctx, sharing: boolean) {
@@ -219,27 +251,16 @@ export function drawScene(ctx: Ctx, data: SceneData) {
   const bySeat = new Map<number, SceneCharacter>()
   for (const character of data.characters) bySeat.set(character.seat.index, character)
 
+  // One full sprite (character + chair) per occupied seat. The chair belongs
+  // to the person, so when someone changes seats the whole set moves and the
+  // old spot is left empty. SEATS is ordered back to front, which gives the
+  // rows their depth without any extra layering pass.
   for (const seat of SEATS) {
-    {
-      const index = seat.index
-      const character = bySeat.get(index)
-      const hovered = data.hoverSeat === index
-      seatBack(ctx, seat, Boolean(character), hovered)
-      if (character) {
-        drawCharacter(
-          ctx,
-          seat,
-          character.profile,
-          data.time,
-          !data.sharing,
-          character.isHost,
-        )
-      } else if (hovered) {
-        const x = seat.x
-        const y = seat.y - 10
-        rect(ctx, x - 1, y, 3, 9, PALETTE.gold)
-        rect(ctx, x - 5, y + 3, 11, 3, PALETTE.gold)
-      }
+    const character = bySeat.get(seat.index)
+    if (character) {
+      drawFullCharacter(ctx, seat, character.profile, character.isHost)
+    } else {
+      emptySeatMarker(ctx, seat, data.hoverSeat === seat.index)
     }
   }
 
