@@ -10,7 +10,7 @@ import { MAX_USERS, QUALITY_PRESETS, REACTION_EMOJIS } from '../config'
 import { uiIcons } from './icons'
 import { chatColor } from '../lib/avatar'
 import { inviteUrl } from '../lib/ids'
-import { detectAudio, captureInfo, screenCaptureSupported, audioCaptureHint, describeCaptureError, CaptureError, type CaptureInfo } from '../lib/media'
+import { detectAudio, captureInfo, screenCaptureSupported, audioCaptureHint, describeCaptureError, CaptureError, nativeScreenCaptureAvailable, type CaptureInfo } from '../lib/media'
 import { seatByIndex } from '../lib/seats'
 import type { SalaSession, SessionEvent } from '../lib/room'
 import type {
@@ -409,6 +409,7 @@ export function Cinema({ session, onLeave }: Props) {
   }, [allProfiles, roomState.seats, session.hostUserId, session.self.userId])
 
   const areHost = session.isHost
+  const nativeShare = nativeScreenCaptureAvailable()
 
   const copyText = async (text: string): Promise<boolean> => {
     try {
@@ -455,7 +456,9 @@ export function Cinema({ session, onLeave }: Props) {
   const startShare = async () => {
     if (!screenCaptureSupported()) {
       pushToast(
-        'Este navegador não permite capturar a tela. Atualize o navegador ou, no celular, use o app Android.',
+        nativeShare
+          ? 'O app do celular não liberou a transmissão de tela. Confira a permissão de captura.'
+          : 'Este navegador não permite capturar a tela. Atualize o navegador ou, no celular, use o app Android.',
         'error',
       )
       return
@@ -468,24 +471,37 @@ export function Cinema({ session, onLeave }: Props) {
       const info = captureInfo(stream)
       if (info.frameRate > 0 && info.frameRate < 50) {
         pushToast(
-          `A captura ficou em ${Math.round(info.frameRate)}fps. Para 60fps em jogos, compartilhe a janela do jogo em vez da guia.`,
+          nativeShare
+            ? `A tela do celular está chegando a ${Math.round(info.frameRate)}fps. Aproxime o celular do roteador para melhorar.`
+            : `A captura ficou em ${Math.round(info.frameRate)}fps. Para 60fps em jogos, compartilhe a janela do jogo em vez da guia.`,
           'warn',
         )
       }
-      const hasAudio = await detectAudio(stream)
-      if (!hasAudio) {
-        const hint =
-          audioCaptureHint(stream) ??
-          'Nenhum som foi capturado. Para som do computador, compartilhe “Tela inteira” com “Compartilhar áudio do sistema” marcado e confirme que o vídeo está tocando.'
-        setAudioWarning(hint)
-        pushToast('Nenhum áudio foi capturado. Veja o aviso no topo.', 'warn')
-      } else {
+      if (nativeShare && stream.getAudioTracks().length === 0) {
+        // The Android POC is video-only; do not warn about audio the native shell
+        // does not expose yet.
         setAudioWarning(null)
+      } else {
+        const hasAudio = await detectAudio(stream)
+        if (!hasAudio) {
+          const hint =
+            audioCaptureHint(stream) ??
+            'Nenhum som foi capturado. Para som do computador, compartilhe “Tela inteira” com “Compartilhar áudio do sistema” marcado e confirme que o vídeo está tocando.'
+          setAudioWarning(hint)
+          pushToast('Nenhum áudio foi capturado. Veja o aviso no topo.', 'warn')
+        } else {
+          setAudioWarning(null)
+        }
       }
     } catch (error) {
       if (error instanceof CaptureError && error.kind === 'cancelled') return
       if (error instanceof DOMException && error.name === 'AbortError') return
-      pushToast(describeCaptureError(error), 'error')
+      pushToast(
+        nativeShare && error instanceof Error && error.message
+          ? error.message
+          : describeCaptureError(error),
+        'error',
+      )
     } finally {
       setBusyShare(false)
     }
@@ -605,7 +621,7 @@ export function Cinema({ session, onLeave }: Props) {
               disabled={busyShare}
             >
               <img className="btn-icon" src={uiIcons.play} alt="" />
-              {busyShare ? 'Abrindo...' : 'Compartilhar tela'}
+              {busyShare ? 'Abrindo...' : nativeShare ? 'Transmitir celular' : 'Compartilhar tela'}
             </button>
           )}
           {areHost && (
@@ -887,45 +903,64 @@ export function Cinema({ session, onLeave }: Props) {
             onClick={(event) => event.stopPropagation()}
           >
             <header className="panel-head">
-              <h2 id="share-title">COLOCAR NA TELA</h2>
+              <h2 id="share-title">{nativeShare ? 'TELA DO CELULAR' : 'COLOCAR NA TELA'}</h2>
               <button type="button" className="icon-btn" onClick={() => setShareOpen(false)} aria-label="Fechar">
                 ✕
               </button>
             </header>
 
-            <ol className="share-steps">
-              <li>
-                <span className="step-num">1</span>
-                <div>
-                  <strong>Escolha o que compartilhar.</strong>
-                  <p>
-                    Para filmes, a guia do vídeo; para jogos, a janela. Assim a barra de aviso
-                    do navegador não aparece na transmissão.
-                  </p>
-                </div>
-              </li>
-              <li>
-                <span className="step-num">2</span>
-                <div>
-                  <strong>Quer som? Escolha “Tela inteira” e marque “Compartilhar áudio do sistema”.</strong>
-                  <p>
-                    No Windows, Chrome, Edge, Brave e Opera oferecem essa opção. Em outros
-                    navegadores ou sistemas, a tela pode ser compartilhada só com vídeo — o app
-                    avisa.
-                  </p>
-                </div>
-              </li>
-              <li>
-                <span className="step-num">3</span>
-                <div>
-                  <strong>Confirme no seletor do navegador.</strong>
-                  <p>
-                    A transmissão começa na hora. Se o áudio não vier, pare e compartilhe de novo
-                    seguindo o passo 2.
-                  </p>
-                </div>
-              </li>
-            </ol>
+            {nativeShare ? (
+              <ol className="share-steps">
+                <li>
+                  <span className="step-num">1</span>
+                  <div>
+                    <strong>Transmita a tela do celular.</strong>
+                    <p>Toque em “Transmitir tela do celular” e autorize a captura no Android.</p>
+                  </div>
+                </li>
+                <li>
+                  <span className="step-num">2</span>
+                  <div>
+                    <strong>Mantenha o SALA 16 aberto.</strong>
+                    <p>Se o Android colocar o app em segundo plano, a transmissão pode ser pausada.</p>
+                  </div>
+                </li>
+              </ol>
+            ) : (
+              <ol className="share-steps">
+                <li>
+                  <span className="step-num">1</span>
+                  <div>
+                    <strong>Escolha o que compartilhar.</strong>
+                    <p>
+                      Para filmes, a guia do vídeo; para jogos, a janela. Assim a barra de aviso
+                      do navegador não aparece na transmissão.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <span className="step-num">2</span>
+                  <div>
+                    <strong>Quer som? Escolha “Tela inteira” e marque “Compartilhar áudio do sistema”.</strong>
+                    <p>
+                      No Windows, Chrome, Edge, Brave e Opera oferecem essa opção. Em outros
+                      navegadores ou sistemas, a tela pode ser compartilhada só com vídeo — o app
+                      avisa.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <span className="step-num">3</span>
+                  <div>
+                    <strong>Confirme no seletor do navegador.</strong>
+                    <p>
+                      A transmissão começa na hora. Se o áudio não vier, pare e compartilhe de novo
+                      seguindo o passo 2.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+            )}
 
             <p className="quality-label">RESOLUÇÃO · TODAS A 60FPS</p>
             <div className="quality-options">
@@ -944,17 +979,26 @@ export function Cinema({ session, onLeave }: Props) {
               ))}
             </div>
 
-            <p className="tiny muted">
-              Todo mundo pode colocar a própria tela na sala. Quando mais de uma pessoa
-              transmite, aparecem as abas Sala 1, Sala 2… até 12 e cada uma mostra a tela de
-              quem está transmitindo. Todas as resoluções transmitem a 60fps e seguram a
-              resolução cheia. No modo foco, o app pede a resolução máxima a quem está
-              transmitindo. Em tela cheia a imagem só ocupa o monitor: se o monitor do
-              espectador tiver mais pixels que o stream, o app mostra “ampliado” e só a opção
-              4K resolve. O 4K só sai em 4K se a tela compartilhada for 4K — em malha P2P, use
-              com 1 ou 2 pessoas. Conteúdo com DRM (Netflix, Disney+, etc.) pode aparecer preto:
-              o navegador bloqueia a captura.
-            </p>
+            {nativeShare ? (
+              <p className="tiny muted">
+                A tela do celular entra na sala como uma transmissão normal e aparece nas abas
+                Sala 1, Sala 2… O modo foco, a tela cheia e o botão Parar continuam iguais. Nesta
+                versão o áudio do celular ainda não é capturado; por enquanto a transmissão é só
+                de vídeo.
+              </p>
+            ) : (
+              <p className="tiny muted">
+                Todo mundo pode colocar a própria tela na sala. Quando mais de uma pessoa
+                transmite, aparecem as abas Sala 1, Sala 2… até 12 e cada uma mostra a tela de
+                quem está transmitindo. Todas as resoluções transmitem a 60fps e seguram a
+                resolução cheia. No modo foco, o app pede a resolução máxima a quem está
+                transmitindo. Em tela cheia a imagem só ocupa o monitor: se o monitor do
+                espectador tiver mais pixels que o stream, o app mostra “ampliado” e só a opção
+                4K resolve. O 4K só sai em 4K se a tela compartilhada for 4K — em malha P2P, use
+                com 1 ou 2 pessoas. Conteúdo com DRM (Netflix, Disney+, etc.) pode aparecer preto:
+                o navegador bloqueia a captura.
+              </p>
+            )}
 
             <div className="modal-actions">
               <button type="button" className="pbtn pbtn--ghost" onClick={() => setShareOpen(false)}>
@@ -967,7 +1011,11 @@ export function Cinema({ session, onLeave }: Props) {
                 disabled={!screenCaptureSupported() || busyShare}
               >
                 <img className="btn-icon" src={uiIcons.play} alt="" />
-                {screenCaptureSupported() ? 'Escolher tela' : 'Captura indisponível'}
+                {screenCaptureSupported()
+                  ? nativeShare
+                    ? 'Transmitir tela do celular'
+                    : 'Escolher tela'
+                  : 'Captura indisponível'}
               </button>
             </div>
           </div>

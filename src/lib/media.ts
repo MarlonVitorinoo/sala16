@@ -1,5 +1,6 @@
 import { QUALITY_PRESETS } from '../config'
 import type { Quality } from '../types'
+import { captureNativeScreen, nativeShareSupported, releaseNativeShare } from './nativeShare'
 
 /**
  * Display-capture options that browsers understand but the DOM lib does not
@@ -39,7 +40,15 @@ type DisplayPreset = {
 }
 
 export function screenCaptureSupported(): boolean {
-  return typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getDisplayMedia)
+  return (
+    nativeShareSupported() ||
+    (typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getDisplayMedia))
+  )
+}
+
+/** Lets the UI use Android-specific wording without touching desktop copy. */
+export function nativeScreenCaptureAvailable(): boolean {
+  return nativeShareSupported()
 }
 
 function errorName(error: unknown): string | null {
@@ -183,6 +192,10 @@ async function finalizeCapture(stream: MediaStream, preset: DisplayPreset): Prom
 }
 
 export async function captureScreen(quality: Quality): Promise<MediaStream> {
+  // The Android shell injects a bridge before the page loads. On a normal
+  // browser this branch is never taken and getDisplayMedia below is unchanged.
+  if (nativeShareSupported()) return captureNativeScreen(quality)
+
   if (!screenCaptureSupported()) {
     throw new CaptureError(
       'unsupported',
@@ -235,6 +248,9 @@ export function applyContentHint(stream: MediaStream, quality: Quality) {
 
 export function stopStream(stream: MediaStream | null) {
   if (!stream) return
+  // Native shares need their socket, hidden canvas and Android service stopped
+  // in addition to the MediaStream tracks.
+  releaseNativeShare(stream)
   for (const track of stream.getTracks()) {
     try {
       track.stop()
