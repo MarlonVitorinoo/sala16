@@ -8,7 +8,7 @@ import { SeatPicker } from './SeatPicker'
 import { Toasts } from './Toasts'
 import { MAX_USERS, QUALITY_PRESETS, REACTION_EMOJIS } from '../config'
 import { uiIcons } from './icons'
-import { avatarOutfitColor } from '../lib/avatar'
+import { chatColor } from '../lib/avatar'
 import { inviteUrl } from '../lib/ids'
 import { detectAudio, captureInfo, screenCaptureSupported, type CaptureInfo } from '../lib/media'
 import { seatByIndex } from '../lib/seats'
@@ -390,11 +390,12 @@ export function Cinema({ session, onLeave }: Props) {
   const people: PersonEntry[] = useMemo(() => {
     const list: PersonEntry[] = []
     for (const [userId, profile] of Object.entries(allProfiles)) {
+      const isHost = userId === session.hostUserId
       list.push({
         userId,
         name: profile.name,
-        color: avatarOutfitColor(profile.avatar),
-        isHost: userId === session.hostUserId,
+        color: chatColor(profile.avatar, isHost),
+        isHost,
         isSelf: userId === session.self.userId,
         seat: roomState.seats[userId] ?? null,
       })
@@ -931,6 +932,7 @@ export function Cinema({ session, onLeave }: Props) {
             stream={screenStream}
             avatar={selfProfile.avatar}
             name={selfProfile.name}
+            isHost={session.isHost}
             shares={sharesOrdered.map((share) => ({
               userId: share.userId,
               name: allProfiles[share.userId]?.name ?? 'Alguém',

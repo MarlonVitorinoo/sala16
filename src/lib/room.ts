@@ -20,7 +20,7 @@ import type {
   RoomState,
   ToastTone,
 } from '../types'
-import { avatarOutfitColor, sanitizeAvatar, sanitizeName } from './avatar'
+import { chatColor, sanitizeAvatar, sanitizeName } from './avatar'
 import {
   firstFreeSeat,
   isSeatFree,
@@ -507,7 +507,7 @@ export class SalaSession {
       id: makeId(12),
       userId: this.self.userId,
       name: this.currentProfile.name,
-      color: avatarOutfitColor(this.currentProfile.avatar),
+      color: chatColor(this.currentProfile.avatar, this.isHost),
       text: clean,
       at: Date.now(),
     }

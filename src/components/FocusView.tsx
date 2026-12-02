@@ -12,6 +12,7 @@ type Props = {
   stream: MediaStream
   avatar: AvatarConfig
   name: string
+  isHost: boolean
   shares: FocusShare[]
   selectedId: string
   onSelectShare: (userId: string) => void
@@ -30,6 +31,7 @@ export function FocusView({
   stream,
   avatar,
   name,
+  isHost,
   shares,
   selectedId,
   onSelectShare,
@@ -233,7 +235,7 @@ export function FocusView({
 
       {!fullscreen && (
         <div className="focus-seat" aria-hidden="true">
-          <AvatarPortrait avatar={avatar} />
+          <AvatarPortrait avatar={avatar} isHost={isHost} />
           <span className="focus-name">{name}</span>
         </div>
       )}

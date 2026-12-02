@@ -11,34 +11,39 @@ import { uiIcons } from './icons'
 import type { Profile } from '../types'
 
 const DEMO_PROFILES: Record<string, Profile> = {
+  rei: {
+    name: 'Rei',
+    joinedAt: Date.now() - 20_000,
+    avatar: { character: 0 },
+  },
   ana: {
     name: 'Ana',
     joinedAt: Date.now() - 20_000,
-    avatar: { hair: 1, hairColor: 2, outfit: 0, skin: 1 },
+    avatar: { character: 12 },
   },
   bia: {
     name: 'Bia',
     joinedAt: Date.now() - 20_000,
-    avatar: { hair: 3, hairColor: 4, outfit: 2, skin: 3 },
+    avatar: { character: 14 },
   },
   caio: {
     name: 'Caio',
     joinedAt: Date.now() - 20_000,
-    avatar: { hair: 2, hairColor: 0, outfit: 1, skin: 2 },
+    avatar: { character: 8 },
   },
   duda: {
     name: 'Duda',
     joinedAt: Date.now() - 20_000,
-    avatar: { hair: 0, hairColor: 3, outfit: 4, skin: 0 },
+    avatar: { character: 6 },
   },
   edu: {
     name: 'Edu',
     joinedAt: Date.now() - 20_000,
-    avatar: { hair: 1, hairColor: 1, outfit: 3, skin: 1 },
+    avatar: { character: 7 },
   },
 }
 
-const DEMO_SEATS = { ana: 2, bia: 5, caio: 6, duda: 9, edu: 11 }
+const DEMO_SEATS = { rei: 0, ana: 2, bia: 5, caio: 6, duda: 9, edu: 11 }
 
 type Props = {
   christmas: boolean
@@ -119,7 +124,7 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
 
           <div className="hero-screen">
             <div className="preview-label">PRÉVIA DA SALA</div>
-            <CinemaScene profiles={DEMO_PROFILES} seats={DEMO_SEATS} demo interactive={false} />
+            <CinemaScene profiles={DEMO_PROFILES} seats={DEMO_SEATS} hostId="rei" demo interactive={false} />
             <p className="hero-screen-caption">
               A tela grande mostra a tela de quem estiver transmitindo. Clique nela para ir ao
               modo foco.
@@ -127,7 +132,6 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
             {christmas && <PreviewChristmasDecor />}
           </div>
 
-          {christmas && <ChristmasGround variant="hero" />}
         </section>
 
         <section className="feature-strip" aria-label="Como funciona">

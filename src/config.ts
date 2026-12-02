@@ -33,35 +33,8 @@ export const PALETTE = {
   floorLine: '#261334',
 } as const
 
-export const HAIR_STYLES = ['Curto', 'Longo', 'Espetado', 'Coque'] as const
-export const HAIR_COLORS = [
-  { name: 'Preto', hex: '#1b1b22' },
-  { name: 'Castanho', hex: '#5a2d1e' },
-  { name: 'Loiro', hex: '#d9a441' },
-  { name: 'Rosa', hex: '#e86a92' },
-  { name: 'Azul', hex: '#5aa9e6' },
-  { name: 'Roxo', hex: '#8b5cf6' },
-] as const
-export const OUTFIT_COLORS = [
-  { name: 'Vermelho', hex: '#d94f70' },
-  { name: 'Verde', hex: '#3fbf8f' },
-  { name: 'Azul', hex: '#4f8fd9' },
-  { name: 'Amarelo', hex: '#e9c46a' },
-  { name: 'Roxo', hex: '#9b5de5' },
-  { name: 'Laranja', hex: '#f28c4e' },
-] as const
-export const SKIN_TONES = [
-  { name: 'Clara', hex: '#f2c9a0' },
-  { name: 'Morena', hex: '#d99a6c' },
-  { name: 'Parda', hex: '#b9774f' },
-  { name: 'Negra', hex: '#7a4a30' },
-] as const
-
 export const DEFAULT_AVATAR: AvatarConfig = {
-  hair: 0,
-  hairColor: 0,
-  outfit: 0,
-  skin: 0,
+  character: 0,
 }
 
 type QualityPreset = {

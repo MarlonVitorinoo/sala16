@@ -1,10 +1,7 @@
 export type Quality = '720p' | '1080p' | '4k'
 
 export type AvatarConfig = {
-  hair: number
-  hairColor: number
-  outfit: number
-  skin: number
+  character: number
 }
 
 export type Profile = {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MAX_SEATS, SCREEN, STAGE_H, STAGE_W } from '../config'
 import type { Profile } from '../types'
 import { SEATS, seatAtPoint } from '../lib/seats'
-import { drawScene, type SceneCharacter } from '../pixel/draw'
+import { drawScene, seatCharacterHeight, type SceneCharacter } from '../pixel/draw'
 
 type Props = {
   profiles: Record<string, Profile>
@@ -193,10 +193,8 @@ export function CinemaScene({
 
         {characters.map((character) => {
           const seat = character.seat
-          const headH = Math.max(10, Math.round(seat.charH * 0.5))
-          const headTop = seat.y - headH + 2
-          // The host wears a crown in the canvas; leave room for it.
-          const tagTop = ((headTop - (character.isHost ? 13 : 7)) / STAGE_H) * 100
+          const spriteTop = seat.y + 4 - seatCharacterHeight(seat)
+          const tagTop = ((spriteTop + 2) / STAGE_H) * 100
           const tagLeft = (seat.x / STAGE_W) * 100
           return (
             <span

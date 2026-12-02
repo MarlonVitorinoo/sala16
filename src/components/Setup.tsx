@@ -1,12 +1,7 @@
 import { useState } from 'react'
 import { AvatarPreview } from './AvatarPreview'
 import { uiIcons } from './icons'
-import {
-  HAIR_COLORS,
-  HAIR_STYLES,
-  OUTFIT_COLORS,
-  SKIN_TONES,
-} from '../config'
+import { CHARACTERS, CHARACTER_COUNT } from '../lib/characters'
 import { randomAvatar, sanitizeName } from '../lib/avatar'
 import { inviteUrl, isCompleteRoomId, parseRoomInput } from '../lib/ids'
 import { loadProfile, saveProfile } from '../lib/storage'
@@ -28,9 +23,7 @@ export function Setup({ mode, initialRoomId, serverError, onBack, onEnter }: Pro
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const updateAvatar = (patch: Partial<AvatarConfig>) => {
-    setAvatar((current) => ({ ...current, ...patch }))
-  }
+  const isHost = mode === 'create'
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
@@ -81,93 +74,66 @@ export function Setup({ mode, initialRoomId, serverError, onBack, onEnter }: Pro
           <h1 className="pixel-title">{mode === 'create' ? 'CRIAR SALA' : 'ENTRAR NA SALA'}</h1>
           <p className="muted">
             {mode === 'create'
-              ? 'Você será o host: escolhe a tela e controla a sessão.'
-              : 'Escolha como você quer aparecer no cinema. Quem assiste não precisa de conta.'}
+              ? 'Você será o rei: senta no trono, escolhe a tela e controla a sessão.'
+              : 'Escolha 1 entre 20 personagens para sentar no cinema. Quem assiste não precisa de conta.'}
           </p>
         </div>
 
         <form className="setup-grid" onSubmit={submit}>
           <section className="character-card panel" aria-label="Seu personagem">
             <div className="character-stage">
-              <AvatarPreview avatar={avatar} />
-              <span className="seat-caption">seu lugar na sala</span>
+              <AvatarPreview avatar={avatar} isHost={isHost} />
+              <span className="seat-caption">
+                {isHost ? 'seu trono na sala' : 'seu lugar na sala'}
+              </span>
             </div>
 
-            <div className="custom-row">
-              <span className="custom-label">CABELO</span>
-              <div className="option-row" role="group" aria-label="Estilo de cabelo">
-                {HAIR_STYLES.map((style, index) => (
-                  <button
-                    key={style}
-                    type="button"
-                    className={`option-chip ${avatar.hair === index ? 'is-active' : ''}`}
-                    onClick={() => updateAvatar({ hair: index })}
-                    aria-pressed={avatar.hair === index}
-                  >
-                    {style}
-                  </button>
-                ))}
+            {isHost ? (
+              <div className="king-note" role="note">
+                <span className="king-note-icon" aria-hidden="true">👑</span>
+                <div>
+                  <strong>Você é o rei desta sala</strong>
+                  <p>
+                    O host senta no trono. Cada convidado escolhe 1 entre {CHARACTER_COUNT}{' '}
+                    personagens para assistir com você.
+                  </p>
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="character-picker-head">
+                  <span className="character-picker-label">ESCOLHA SEU PERSONAGEM</span>
+                  <span className="character-picker-count">{CHARACTER_COUNT} disponíveis</span>
+                </div>
+                <div className="character-picker" role="group" aria-label="Escolha seu personagem">
+                  {CHARACTERS.map((character) => {
+                    const active = avatar.character === character.id
+                    return (
+                      <button
+                        key={character.id}
+                        type="button"
+                        className={`character-option ${active ? 'is-active' : ''}`}
+                        onClick={() => setAvatar({ character: character.id })}
+                        aria-label={`Personagem ${character.id + 1}: ${character.name}`}
+                        aria-pressed={active}
+                        title={character.name}
+                      >
+                        <img src={character.full} alt="" draggable={false} />
+                        <span>{character.name}</span>
+                      </button>
+                    )
+                  })}
+                </div>
 
-            <div className="custom-row">
-              <span className="custom-label">COR DO CABELO</span>
-              <div className="swatch-row" role="group" aria-label="Cor do cabelo">
-                {HAIR_COLORS.map((color, index) => (
-                  <button
-                    key={color.name}
-                    type="button"
-                    className={`swatch ${avatar.hairColor === index ? 'is-active' : ''}`}
-                    style={{ background: color.hex }}
-                    onClick={() => updateAvatar({ hairColor: index })}
-                    aria-label={color.name}
-                    aria-pressed={avatar.hairColor === index}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="custom-row">
-              <span className="custom-label">ROUPA</span>
-              <div className="swatch-row" role="group" aria-label="Cor da roupa">
-                {OUTFIT_COLORS.map((color, index) => (
-                  <button
-                    key={color.name}
-                    type="button"
-                    className={`swatch ${avatar.outfit === index ? 'is-active' : ''}`}
-                    style={{ background: color.hex }}
-                    onClick={() => updateAvatar({ outfit: index })}
-                    aria-label={color.name}
-                    aria-pressed={avatar.outfit === index}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="custom-row">
-              <span className="custom-label">PELE</span>
-              <div className="swatch-row" role="group" aria-label="Tom de pele">
-                {SKIN_TONES.map((tone, index) => (
-                  <button
-                    key={tone.name}
-                    type="button"
-                    className={`swatch ${avatar.skin === index ? 'is-active' : ''}`}
-                    style={{ background: tone.hex }}
-                    onClick={() => updateAvatar({ skin: index })}
-                    aria-label={tone.name}
-                    aria-pressed={avatar.skin === index}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="pbtn pbtn--ghost pbtn--wide"
-              onClick={() => setAvatar(randomAvatar())}
-            >
-              🎲 Surpreenda-me
-            </button>
+                <button
+                  type="button"
+                  className="pbtn pbtn--ghost pbtn--wide"
+                  onClick={() => setAvatar(randomAvatar())}
+                >
+                  🎲 Surpreenda-me
+                </button>
+              </>
+            )}
           </section>
 
           <section className="setup-form panel">

@@ -1,5 +1,4 @@
 import armchair from '../assets/xmas/armchair.png'
-import candyCane from '../assets/xmas-candy-cane.svg'
 import filmReel from '../assets/xmas/film-reel.png'
 import garland from '../assets/xmas/garland-bow.png'
 import gifts from '../assets/xmas/gifts.png'
@@ -7,7 +6,6 @@ import hat from '../assets/xmas/hat.png'
 import lantern from '../assets/xmas/lantern.png'
 import logo from '../assets/xmas/logo-sala16.png'
 import popcorn from '../assets/xmas/popcorn.png'
-import snowman from '../assets/xmas/snowman.png'
 import snowflakeLarge from '../assets/xmas/snowflake-large.png'
 import snowflakeMid from '../assets/xmas/snowflake-mid.png'
 import snowflakeSmall from '../assets/xmas/snowflake-small.png'
@@ -22,7 +20,6 @@ export const xmasArt = {
   lantern,
   logo,
   popcorn,
-  snowman,
   tree,
 }
 
@@ -45,7 +42,6 @@ export function HeroChristmasDecor() {
     <div className="xmas-decor xmas-hero-decor" aria-hidden="true">
       <img className="xmas-tree" src={tree} alt="" />
       <img className="xmas-tree-gifts" src={gifts} alt="" />
-      <img className="xmas-candy-cane xmas-candy-cane--left" src={candyCane} alt="" />
       <ChristmasFlakes variant="hero" />
     </div>
   )
@@ -59,13 +55,6 @@ export function PreviewChristmasDecor() {
       <img className="xmas-preview-hat" src={hat} alt="" />
       <img className="xmas-lantern xmas-lantern--left" src={lantern} alt="" />
       <img className="xmas-lantern xmas-lantern--right" src={lantern} alt="" />
-      <span className="xmas-mound xmas-mound--left" />
-      <span className="xmas-mound xmas-mound--right" />
-      <img className="xmas-preview-gifts xmas-preview-gifts--left" src={gifts} alt="" />
-      <img className="xmas-preview-gifts xmas-preview-gifts--right" src={gifts} alt="" />
-      <img className="xmas-popcorn" src={popcorn} alt="" />
-      <img className="xmas-candy-cane xmas-candy-cane--right" src={candyCane} alt="" />
-      <img className="xmas-snowman" src={snowman} alt="" />
     </div>
   )
 }
@@ -80,6 +69,6 @@ export function WhyChristmasDecor() {
   )
 }
 
-export function ChristmasGround({ variant }: { variant: 'hero' | 'footer' }) {
+export function ChristmasGround({ variant }: { variant: 'footer' }) {
   return <span className={`xmas-ground xmas-ground--${variant}`} aria-hidden="true" />
 }
