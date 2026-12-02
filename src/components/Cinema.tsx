@@ -7,6 +7,7 @@ import { PeoplePanel, type PersonEntry } from './PeoplePanel'
 import { SeatPicker } from './SeatPicker'
 import { Toasts } from './Toasts'
 import { MAX_USERS, QUALITY_PRESETS, REACTION_EMOJIS } from '../config'
+import { uiIcons } from './icons'
 import { avatarOutfitColor } from '../lib/avatar'
 import { inviteUrl } from '../lib/ids'
 import { detectAudio, captureInfo, screenCaptureSupported, type CaptureInfo } from '../lib/media'
@@ -548,6 +549,7 @@ export function Cinema({ session, onLeave }: Props) {
                 onClick={() => selectShare(session.self.userId)}
                 aria-pressed={selectedIsLocal}
               >
+                <img className="btn-icon" src={uiIcons.play} alt="" />
                 Minha tela
               </button>
               <button type="button" className="pbtn pbtn--danger pbtn--small" onClick={() => void stopShare()}>
@@ -564,6 +566,7 @@ export function Cinema({ session, onLeave }: Props) {
               }}
               disabled={busyShare}
             >
+              <img className="btn-icon" src={uiIcons.play} alt="" />
               {busyShare ? 'Abrindo...' : 'Compartilhar tela'}
             </button>
           )}
@@ -571,6 +574,7 @@ export function Cinema({ session, onLeave }: Props) {
             <>
               <label className="quality-picker">
                 <span className="sr-only">Resolução da transmissão</span>
+                <img className="quality-picker-icon" src={uiIcons.fourK} alt="" />
                 <select
                   value={roomState.quality}
                   onChange={(event) => void changeQuality(event.target.value as Quality)}
@@ -584,12 +588,15 @@ export function Cinema({ session, onLeave }: Props) {
               </label>
               <button
                 type="button"
-                className="icon-btn"
+                className={`icon-btn topbar-lock ${roomState.locked ? 'is-locked' : 'is-open'}`}
                 onClick={() => void toggleLock()}
                 aria-label={roomState.locked ? 'Destrancar sala' : 'Trancar sala'}
                 title={roomState.locked ? 'Destrancar entrada' : 'Trancar entrada'}
               >
-                {roomState.locked ? '🔒' : '🔓'}
+                <span className="lock-glyph" aria-hidden="true">
+                  {roomState.locked ? '🔒' : '🔓'}
+                </span>
+                <img className="btn-icon lock-icon" src={uiIcons.lock} alt="" />
               </button>
             </>
           )}
@@ -608,6 +615,7 @@ export function Cinema({ session, onLeave }: Props) {
             }}
             aria-pressed={peopleOpen}
           >
+            <img className="btn-icon" src={uiIcons.people} alt="" />
             Pessoas
           </button>
           <button
@@ -623,7 +631,7 @@ export function Cinema({ session, onLeave }: Props) {
             Chat
             {unread > 0 && <span className="unread-badge">{unread}</span>}
           </button>
-          <button type="button" className="pbtn pbtn--ghost pbtn--small" onClick={onLeave}>
+          <button type="button" className="pbtn pbtn--ghost pbtn--small pbtn--leave" onClick={onLeave}>
             Sair
           </button>
         </div>
@@ -727,6 +735,7 @@ export function Cinema({ session, onLeave }: Props) {
                 className="pbtn pbtn--ghost pbtn--small"
                 onClick={() => setSeatOpen(true)}
               >
+                <img className="btn-icon" src={uiIcons.people} alt="" />
                 {selfSeatInfo ? `Assento ${selfSeatInfo.col + 1}` : 'Escolher assento'}
               </button>
             </div>
@@ -908,6 +917,7 @@ export function Cinema({ session, onLeave }: Props) {
                 onClick={() => void startShare()}
                 disabled={!screenCaptureSupported() || busyShare}
               >
+                <img className="btn-icon" src={uiIcons.play} alt="" />
                 {screenCaptureSupported() ? 'Escolher tela' : 'Navegador incompatível'}
               </button>
             </div>

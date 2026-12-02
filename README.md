@@ -68,7 +68,9 @@ O **4K** só sai em 4K se você compartilhar uma tela 4K e tiver upload de sobra
 
 ## Tema de Natal automático
 
-Entre **1º de dezembro e 6 de janeiro** (horário local), a interface ganha neve caindo sobre a tela, camada de neve no topo dos painéis, luzes na barra superior, uma árvore ao lado da marca e um floco antes dos títulos. Fora desse período o tema desliga sozinho: um timer recalculado à meia-noite remove a decoração mesmo se a aba ficar aberta durante a virada. Nada é salvo no navegador e não existe botão para ligar/desligar — é só data.
+Entre **1º de dezembro e 6 de janeiro** (horário local), a interface ganha neve caindo sobre a tela e neve real acumulada nos painéis. A landing recebe luzes, guirlanda, árvore, boneco de neve, presentes, pipoca e rolo de filme; a sala recebe luzes no topo da barra e um gorro na marca.
+
+Os botões da sala usam ícones em pixel art — play, pessoas, 4K e cadeado — mantendo o relevo dos CTAs. Fora do período o tema desliga sozinho: um timer recalculado à meia-noite remove a decoração mesmo se a aba ficar aberta durante a virada. Nada é salvo no navegador e não existe botão para ligar/desligar — é só data.
 
 Quem prefere menos animação mantém o visual, mas a neve caindo é escondida pelo `prefers-reduced-motion`.
 

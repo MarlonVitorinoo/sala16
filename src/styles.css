@@ -2087,52 +2087,573 @@ img {
 /* ------------------------------- natal -------------------------------- */
 /* Active only between Dec 1 and Jan 6; the class is toggled by App.tsx. */
 
-.christmas .panel,
-.christmas .cinema-topbar,
-.christmas .control-strip,
-.christmas .share-tabs,
-.christmas .room-chip {
-  background-image:
-    radial-gradient(circle at 7px 1px, #ffffff 0 3.5px, rgba(255, 255, 255, 0) 4px),
-    radial-gradient(circle at 1px 4px, #eaf6ff 0 2.5px, rgba(234, 246, 255, 0) 3px);
-  background-size: 15px 8px, 15px 8px;
-  background-repeat: repeat-x, repeat-x;
-  background-position: left top, 7px 2px;
+/* Artwork from the pixel sheet only appears while the theme is on. */
+.btn-icon,
+.fact-icon,
+.why-icon,
+.quality-picker-icon {
+  display: none;
 }
+
+/* Snow caps use the real reference strip, mirrored once to hide the seam. */
 .christmas .panel {
-  border-top-color: rgba(234, 246, 255, 0.55);
+  isolation: isolate;
+  padding-top: 46px;
+  border-top-color: rgba(222, 244, 255, 0.6);
 }
-.christmas .panel-head h2::before {
-  content: '❄';
-  margin-right: 7px;
-  color: #bfe9ff;
-  font-size: 0.8em;
-  text-shadow: 0 0 8px rgba(191, 233, 255, 0.6);
+.christmas .panel::before {
+  top: -12px;
+  left: -3px;
+  right: -3px;
+  width: auto;
+  height: 48px;
+  border: 0;
+  background: url('./assets/snow-cap.png') repeat-x left top / auto 48px;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: -1;
 }
-.christmas .brand::after,
-.christmas .cinema-brand::after {
-  content: '🎄';
-  font-size: 22px;
-  line-height: 1;
-  filter: drop-shadow(0 0 6px rgba(63, 191, 143, 0.55));
+.christmas .modal.panel {
+  padding-top: 68px;
+  background-image: url('./assets/snow-cap.png');
+  background-repeat: repeat-x;
+  background-position: left top;
+  background-size: auto 56px;
+  background-attachment: local;
 }
-.christmas .cinema-topbar::after {
-  content: '';
+/* The cap is painted on the scroll container itself, so the ice strip and its
+   white body stay intact while the dialog scrolls. */
+.christmas .modal.panel::before {
+  content: none;
+}
+
+/* Pixel button bevel — scoped to the season so the rest of the year keeps
+   the original flat pixel buttons. */
+.christmas .pbtn {
+  gap: 8px;
+  border-top-color: rgba(246, 231, 193, 0.65);
+  border-left-color: rgba(246, 231, 193, 0.45);
+  border-right-color: rgba(0, 0, 0, 0.62);
+  border-bottom-color: rgba(0, 0, 0, 0.78);
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.2),
+    inset -2px -2px 0 rgba(0, 0, 0, 0.42),
+    4px 4px 0 #000;
+}
+.christmas .pbtn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  border-top-color: var(--cream);
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.26),
+    inset -2px -2px 0 rgba(0, 0, 0, 0.4),
+    5px 5px 0 #000;
+  filter: brightness(1.07);
+}
+.christmas .pbtn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 2px 2px 0 rgba(0, 0, 0, 0.32),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.1),
+    2px 2px 0 #000;
+  filter: brightness(0.98);
+}
+.christmas .pbtn--gold {
+  border-top-color: #fff3c6;
+  border-left-color: #ffe392;
+  border-right-color: #a87924;
+  border-bottom-color: #6b4a10;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.58),
+    inset -2px -2px 0 rgba(115, 76, 8, 0.4),
+    4px 4px 0 #000;
+}
+.christmas .pbtn--gold:hover:not(:disabled) {
+  border-top-color: #fffbe4;
+  border-left-color: #fff0b0;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.7),
+    inset -2px -2px 0 rgba(115, 76, 8, 0.34),
+    5px 5px 0 #000;
+}
+.christmas .pbtn--ghost {
+  background: rgba(20, 13, 36, 0.9);
+}
+.christmas .pbtn:disabled {
+  filter: none;
+  transform: none;
+}
+.christmas .pbtn .btn-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 1px 0 #000);
+}
+.christmas .pbtn--big .btn-icon {
+  width: 27px;
+  height: 27px;
+}
+.christmas .pbtn--small .btn-icon {
+  width: 20px;
+  height: 20px;
+}
+.christmas .quality-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.christmas .quality-picker-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 1px 0 #000);
+}
+
+/* Header: lights above, tiny Santa hats on the wordmark and create CTA. */
+.christmas .landing {
+  position: relative;
+}
+.christmas .xmas-roof {
   position: absolute;
+  top: 0;
   left: 0;
   right: 0;
-  bottom: -6px;
-  height: 6px;
+  z-index: 2;
+  height: 66px;
+  overflow: hidden;
   pointer-events: none;
-  background-image:
-    radial-gradient(circle at 5px 3px, var(--red) 0 2.5px, transparent 3px),
-    radial-gradient(circle at 19px 3px, var(--gold) 0 2.5px, transparent 3px),
-    radial-gradient(circle at 33px 3px, #3fbf8f 0 2.5px, transparent 3px);
-  background-size: 42px 6px;
-  background-repeat: repeat-x;
-  opacity: 0.9;
 }
-.xmas-snow {
+.christmas .xmas-lights {
+  position: absolute;
+  inset: 0;
+  background: url('./assets/xmas/lights.png') repeat-x top center / auto 66px;
+  image-rendering: pixelated;
+}
+.christmas .landing .site-header {
+  position: relative;
+  z-index: 3;
+  padding-top: 72px;
+  padding-bottom: 18px;
+}
+.christmas .landing .brand {
+  position: relative;
+}
+.christmas .landing .brand::after {
+  content: '';
+  position: absolute;
+  top: -14px;
+  left: 18px;
+  width: 34px;
+  height: 26px;
+  background: url('./assets/xmas/hat.png') center / contain no-repeat;
+  image-rendering: pixelated;
+  transform: rotate(-12deg);
+  filter: drop-shadow(2px 2px 0 #000);
+  pointer-events: none;
+  z-index: 2;
+}
+.christmas .landing .header-actions .pbtn--gold {
+  position: relative;
+  overflow: visible;
+}
+.christmas .landing .header-actions .pbtn--gold::after {
+  content: '';
+  position: absolute;
+  top: -41px;
+  right: -11px;
+  width: 58px;
+  height: 44px;
+  background: url('./assets/xmas/hat.png') center / contain no-repeat;
+  image-rendering: pixelated;
+  transform: rotate(11deg);
+  transform-origin: 60% 80%;
+  filter: drop-shadow(3px 3px 0 #000);
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Three-column hero: a narrow rail for the tree, copy, preview. */
+.christmas .landing .hero {
+  position: relative;
+  grid-template-columns: 112px minmax(0, 0.95fr) minmax(0, 1.15fr);
+  gap: 36px;
+  padding-top: 18px;
+  padding-bottom: 88px;
+}
+.christmas .landing .hero-copy {
+  grid-column: 2;
+  position: relative;
+  z-index: 2;
+}
+.christmas .landing .hero-screen {
+  grid-column: 3;
+  z-index: 2;
+}
+.christmas .hero-title--xmas {
+  margin: 0 0 24px;
+  line-height: 0;
+}
+.christmas .hero-wordmark {
+  display: block;
+  width: min(100%, 545px);
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(4px 5px 0 rgba(0, 0, 0, 0.42));
+}
+.christmas .preview-label {
+  z-index: 6;
+  box-shadow: 2px 2px 0 #000;
+}
+.christmas .hero-screen-caption {
+  padding-left: 80px;
+  text-align: left;
+}
+.christmas .hero-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-width: none;
+}
+.christmas .hero-facts li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.christmas .fact-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 1px 0 #000);
+}
+
+/* Hero scenery. */
+.christmas .xmas-hero-decor,
+.christmas .xmas-preview-decor,
+.christmas .xmas-why-decor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.christmas .xmas-hero-decor {
+  z-index: 0;
+}
+.christmas .xmas-preview-decor {
+  z-index: 3;
+}
+.christmas .xmas-tree {
+  position: absolute;
+  left: -104px;
+  bottom: -4px;
+  z-index: 1;
+  width: 208px;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(4px 5px 0 rgba(0, 0, 0, 0.36));
+}
+.christmas .xmas-tree-gifts {
+  position: absolute;
+  left: -56px;
+  bottom: -16px;
+  z-index: 2;
+  width: 146px;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.4));
+}
+.christmas .xmas-ice--preview {
+  position: absolute;
+  top: -15px;
+  left: -3px;
+  right: -3px;
+  height: 60px;
+  background: url('./assets/snow-cap.png') repeat-x left top / auto 60px;
+  image-rendering: pixelated;
+  z-index: 1;
+}
+.christmas .xmas-garland {
+  position: absolute;
+  top: -34px;
+  left: 50%;
+  z-index: 4;
+  width: min(390px, 70%);
+  height: auto;
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.45));
+}
+.christmas .xmas-preview-hat {
+  position: absolute;
+  top: -62px;
+  left: -34px;
+  right: auto;
+  z-index: 5;
+  width: 88px;
+  height: auto;
+  transform: rotate(-10deg);
+  image-rendering: pixelated;
+  filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.45));
+}
+.christmas .xmas-lantern {
+  position: absolute;
+  top: 27%;
+  z-index: 2;
+  width: 44px;
+  height: auto;
+  opacity: 0.95;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 9px rgba(242, 193, 78, 0.2));
+}
+.christmas .xmas-lantern--left {
+  left: 18px;
+}
+.christmas .xmas-lantern--right {
+  right: 18px;
+}
+.christmas .xmas-mound {
+  position: absolute;
+  bottom: -87px;
+  z-index: 2;
+  background-repeat: no-repeat;
+  background-size: contain;
+  opacity: 0.95;
+}
+.christmas .xmas-mound--left {
+  left: 4px;
+  width: 100px;
+  height: 38px;
+  background-image: url('./assets/xmas/snow-mound-a.png');
+}
+.christmas .xmas-mound--right {
+  right: 26%;
+  width: 118px;
+  height: 34px;
+  background-image: url('./assets/xmas/snow-mound-b.png');
+}
+.christmas .xmas-preview-gifts {
+  position: absolute;
+  z-index: 4;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.42));
+}
+.christmas .xmas-preview-gifts--left {
+  left: -16px;
+  bottom: -87px;
+  width: 112px;
+}
+.christmas .xmas-preview-gifts--right {
+  right: 70px;
+  bottom: -88px;
+  width: 118px;
+}
+.christmas .xmas-popcorn {
+  position: absolute;
+  right: -18px;
+  bottom: -70px;
+  z-index: 4;
+  width: 96px;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.42));
+}
+.christmas .xmas-snowman {
+  position: absolute;
+  left: -58px;
+  bottom: -87px;
+  z-index: 4;
+  width: 148px;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(4px 5px 0 rgba(0, 0, 0, 0.4));
+}
+.christmas .xmas-candy-cane {
+  position: absolute;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.42));
+  pointer-events: none;
+}
+.christmas .xmas-candy-cane--left {
+  left: -36px;
+  bottom: 18px;
+  z-index: 3;
+  width: 32px;
+  transform: rotate(-5deg);
+}
+.christmas .xmas-candy-cane--right {
+  right: -50px;
+  bottom: -70px;
+  z-index: 5;
+  width: 30px;
+  transform: rotate(7deg);
+}
+.christmas .xmas-ground--hero {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  z-index: 0;
+  width: 100vw;
+  height: 44px;
+  transform: translateX(-50%);
+  background: url('./assets/xmas/snow-ground.png') repeat-x bottom center / auto 44px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* Step cards get their cap from .panel::before; only the icons and flakes
+   are added here. */
+.christmas .feature-strip {
+  position: relative;
+}
+.christmas .feature-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.christmas .feature-heading h2 {
+  margin: 0;
+}
+.christmas .feature-icon {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 3px 0 rgba(0, 0, 0, 0.45));
+}
+.christmas .why-grid strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.christmas .why-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 1px 0 #000);
+}
+
+/* Quality section props. */
+.christmas .why {
+  margin-bottom: 78px;
+  padding-top: 54px;
+  padding-bottom: 58px;
+}
+.christmas .why > div:not(.xmas-decor) {
+  position: relative;
+  z-index: 1;
+}
+.christmas .xmas-why-decor {
+  z-index: 0;
+}
+.christmas .xmas-film-reel {
+  position: absolute;
+  right: -34px;
+  bottom: -56px;
+  z-index: 3;
+  width: 172px;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(4px 5px 0 rgba(0, 0, 0, 0.4));
+}
+.christmas .xmas-why-gifts {
+  position: absolute;
+  left: -34px;
+  bottom: -48px;
+  z-index: 3;
+  width: 160px;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(4px 5px 0 rgba(0, 0, 0, 0.4));
+}
+
+/* Static sprite flakes, in addition to the falling pixel snow. */
+.christmas .xmas-flakes {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.christmas .xmas-snowflake {
+  position: absolute;
+  height: auto;
+  opacity: 0.9;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px rgba(191, 233, 255, 0.25));
+}
+.christmas .xmas-flakes--hero .xmas-snowflake--large {
+  top: 12%;
+  right: 1%;
+  width: 64px;
+}
+.christmas .xmas-flakes--hero .xmas-snowflake--mid {
+  top: 56%;
+  left: 1%;
+  width: 42px;
+  transform: rotate(12deg);
+}
+.christmas .xmas-flakes--hero .xmas-snowflake--small {
+  top: 31%;
+  left: 45%;
+  width: 26px;
+}
+.christmas .xmas-flakes--steps .xmas-snowflake--large {
+  top: -34px;
+  left: 2%;
+  width: 54px;
+}
+.christmas .xmas-flakes--steps .xmas-snowflake--mid {
+  right: 4%;
+  bottom: -26px;
+  width: 38px;
+  transform: rotate(14deg);
+}
+.christmas .xmas-flakes--steps .xmas-snowflake--small {
+  top: -22px;
+  right: 31%;
+  width: 24px;
+}
+.christmas .xmas-flakes--why .xmas-snowflake--large {
+  top: 18%;
+  right: 3%;
+  width: 58px;
+  transform: rotate(-10deg);
+}
+.christmas .xmas-flakes--why .xmas-snowflake--mid {
+  left: 47%;
+  bottom: 15%;
+  width: 38px;
+}
+.christmas .xmas-flakes--why .xmas-snowflake--small {
+  top: 58%;
+  right: 15%;
+  width: 26px;
+}
+
+/* Bottom snow bank. */
+.christmas .xmas-ground--footer {
+  display: block;
+  width: 100%;
+  height: 48px;
+  background: url('./assets/xmas/snow-ground.png') repeat-x bottom center / auto 48px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.christmas .xmas-snow {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -2164,3 +2685,453 @@ img {
   }
 }
 
+/* ------------------------- natal responsive ------------------------- */
+/* At narrower desktop widths the viewport margin is smaller than the
+   artwork overhang, so tuck the candy cane and the film reel back inside. */
+@media (max-width: 1340px) {
+  .christmas .xmas-candy-cane--right {
+    right: 6px;
+  }
+  .christmas .xmas-film-reel {
+    right: 10px;
+  }
+}
+
+/* Narrow desktops cannot fit the preview props and the caption side by
+   side. Keep the snowman and the canes, drop the piles that would sit on
+   top of the caption. */
+@media (max-width: 1359px) {
+  .christmas .xmas-preview-gifts,
+  .christmas .xmas-popcorn,
+  .christmas .xmas-mound {
+    display: none;
+  }
+  .christmas .xmas-candy-cane--left {
+    left: 0;
+  }
+}
+
+@media (max-width: 1020px) {
+  .christmas .landing .hero {
+    grid-template-columns: 1fr;
+    gap: 34px;
+  }
+  .christmas .landing .hero-copy,
+  .christmas .landing .hero-screen {
+    grid-column: auto;
+  }
+  .christmas .xmas-tree,
+  .christmas .xmas-tree-gifts,
+  .christmas .xmas-snowman,
+  .christmas .xmas-candy-cane {
+    display: none;
+  }
+  .christmas .xmas-preview-hat {
+    top: -62px;
+    left: auto;
+    right: -8px;
+    transform: rotate(9deg);
+  }
+  .christmas .xmas-ground--hero {
+    height: 44px;
+  }
+}
+
+@media (max-width: 900px) {
+  .christmas .xmas-roof {
+    height: 46px;
+  }
+  .christmas .xmas-lights {
+    background-size: auto 46px;
+  }
+  .christmas .landing .site-header {
+    padding-top: 50px;
+    padding-bottom: 12px;
+  }
+  .christmas .landing .brand::after {
+    top: -10px;
+    left: 14px;
+    width: 26px;
+    height: 20px;
+  }
+  .christmas .landing .header-actions .pbtn--gold::after {
+    top: -32px;
+    right: -6px;
+    width: 44px;
+    height: 34px;
+  }
+  .christmas .landing .hero {
+    padding-top: 10px;
+    padding-bottom: 42px;
+  }
+  .christmas .hero-screen-caption {
+    padding-left: 0;
+    text-align: center;
+  }
+  .christmas .hero-title--xmas {
+    margin-bottom: 18px;
+  }
+  .christmas .hero-wordmark {
+    width: min(100%, 460px);
+  }
+  .christmas .xmas-garland,
+  .christmas .xmas-preview-gifts,
+  .christmas .xmas-popcorn,
+  .christmas .xmas-lantern,
+  .christmas .xmas-mound,
+  .christmas .xmas-film-reel,
+  .christmas .xmas-why-gifts,
+  .christmas .xmas-ground--hero,
+  .christmas .xmas-ground--footer {
+    display: none;
+  }
+  .christmas .xmas-preview-hat {
+    top: -44px;
+    right: 0;
+    left: auto;
+    width: 64px;
+    transform: rotate(8deg);
+  }
+  .christmas .xmas-ice--preview {
+    top: -10px;
+    height: 50px;
+    background-size: auto 50px;
+  }
+  .christmas .why {
+    margin-bottom: 24px;
+    padding-top: 50px;
+    padding-bottom: 22px;
+  }
+  .christmas .feature-icon {
+    width: 42px;
+    height: 42px;
+  }
+  .christmas .xmas-flakes--hero .xmas-snowflake--large {
+    width: 38px;
+    top: 7%;
+    right: 3%;
+  }
+  .christmas .xmas-flakes--hero .xmas-snowflake--mid {
+    width: 26px;
+    top: 64%;
+    left: 1%;
+  }
+  .christmas .xmas-flakes--hero .xmas-snowflake--small {
+    width: 18px;
+    top: 34%;
+    left: 72%;
+  }
+  .christmas .xmas-flakes--why .xmas-snowflake--large {
+    width: 30px;
+    top: auto;
+    bottom: 24%;
+    right: -8px;
+  }
+  .christmas .xmas-flakes--why .xmas-snowflake--mid {
+    width: 22px;
+    left: -8px;
+    bottom: 4%;
+  }
+  .christmas .xmas-flakes--why .xmas-snowflake--small {
+    width: 16px;
+    top: 44%;
+    right: -6px;
+  }
+  .christmas .xmas-flakes--steps .xmas-snowflake--large {
+    width: 34px;
+    top: -24px;
+    left: 2%;
+  }
+  .christmas .xmas-flakes--steps .xmas-snowflake--small {
+    width: 18px;
+    top: -16px;
+    right: 8%;
+  }
+  .christmas .xmas-flakes--steps .xmas-snowflake--mid {
+    width: 24px;
+    right: 5%;
+    bottom: -18px;
+  }
+}
+
+@media (max-width: 760px) {
+  .christmas .pbtn .btn-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .christmas .pbtn--big .btn-icon {
+    width: 22px;
+    height: 22px;
+  }
+  .christmas .landing .hero-title--xmas {
+    margin-bottom: 16px;
+  }
+  .christmas .panel {
+    padding-top: 44px;
+  }
+  .christmas .panel::before {
+    height: 50px;
+    background-size: auto 50px;
+  }
+  .christmas .modal.panel::before {
+    content: none;
+  }
+  .christmas .modal.panel {
+    padding-top: 58px;
+    background-size: auto 48px;
+  }
+  .christmas .why {
+    padding-top: 48px;
+    padding-bottom: 18px;
+  }
+  .christmas .xmas-preview-hat {
+    top: -40px;
+    right: 0;
+    left: auto;
+    width: 58px;
+  }
+  .christmas .xmas-ice--preview {
+    height: 46px;
+    background-size: auto 46px;
+  }
+}
+
+@media (max-width: 480px) {
+  .christmas .landing .header-actions {
+    gap: 8px;
+  }
+  .christmas .landing .header-actions .pbtn {
+    font-size: 15px;
+    padding: 8px 9px;
+  }
+  .christmas .pbtn .btn-icon {
+    width: 18px;
+    height: 18px;
+  }
+  .christmas .hero-facts {
+    max-width: none;
+  }
+  .christmas .hero-facts li {
+    font-size: 13px;
+  }
+  .christmas .fact-icon {
+    width: 17px;
+    height: 17px;
+  }
+  .christmas .feature-heading {
+    gap: 8px;
+  }
+  .christmas .feature-icon {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+/* At phone widths the two header CTAs get their own full-width row, so the
+   Santa hat never sits on top of the other button. */
+@media (max-width: 420px) {
+  .christmas .landing .site-header {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    row-gap: 8px;
+  }
+  .christmas .landing .header-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .christmas .landing .header-actions .pbtn {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 15px;
+    padding: 9px 6px;
+  }
+}
+
+/* ------------------------- natal: cinema chrome ------------------------- */
+/* A slim string of lights lives in the topbar padding, so it never covers a
+   control and never captures a click. */
+.christmas .cinema-topbar {
+  background-color: rgba(11, 7, 20, 0.94);
+  background-image: url('./assets/xmas/lights.png');
+  background-repeat: repeat-x;
+  background-position: left top;
+  background-size: auto 28px;
+  padding-top: 36px;
+  border-bottom-color: #4a2c5e;
+}
+.christmas .cinema-brand {
+  position: relative;
+}
+.christmas .cinema-brand::after {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 8px;
+  width: 27px;
+  height: 22px;
+  background: url('./assets/xmas/hat.png') center / contain no-repeat;
+  image-rendering: pixelated;
+  transform: rotate(-14deg);
+  filter: drop-shadow(2px 2px 0 #000);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.christmas .topbar-actions .pbtn--ghost,
+.christmas .control-strip .pbtn--ghost {
+  background: rgba(26, 16, 40, 0.95);
+  color: #f3e8d4;
+  text-shadow: 1px 1px 0 #000;
+}
+.christmas .topbar-actions .pbtn--ghost:hover:not(:disabled),
+.christmas .control-strip .pbtn--ghost:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: #241534;
+  color: #fff;
+}
+.christmas .topbar-actions .pbtn--leave {
+  border-color: #7b2742;
+  background: #2a1020;
+  color: #ffc3d0;
+}
+.christmas .topbar-actions .pbtn--leave:hover:not(:disabled) {
+  border-color: #d94f70;
+  background: #3a1226;
+  color: #fff;
+}
+.christmas .topbar-actions .quality-picker select {
+  border-top-color: rgba(246, 231, 193, 0.62);
+  border-left-color: rgba(246, 231, 193, 0.42);
+  border-right-color: rgba(0, 0, 0, 0.62);
+  border-bottom-color: rgba(0, 0, 0, 0.78);
+  background: #1a1028;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.16),
+    inset -2px -2px 0 rgba(0, 0, 0, 0.42),
+    3px 3px 0 #000;
+}
+.christmas .topbar-actions .quality-picker select:hover {
+  border-color: var(--gold);
+  filter: brightness(1.08);
+}
+.christmas .topbar-actions .topbar-lock {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: transform 90ms ease, filter 120ms ease;
+}
+.christmas .topbar-actions .topbar-lock:hover {
+  border: 0;
+  background: transparent;
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+.christmas .topbar-actions .topbar-lock:active {
+  transform: translateY(1px);
+}
+.christmas .lock-glyph {
+  display: none;
+}
+.christmas .topbar-actions .topbar-lock .lock-icon {
+  display: block;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 2px 0 #000);
+}
+.christmas .topbar-actions .topbar-lock.is-open .lock-icon {
+  opacity: 0.62;
+  filter: grayscale(0.55) drop-shadow(2px 2px 0 #000);
+}
+.christmas .topbar-actions .topbar-lock.is-locked .lock-icon {
+  filter: drop-shadow(0 0 6px rgba(242, 193, 78, 0.45)) drop-shadow(2px 2px 0 #000);
+}
+
+.christmas .control-strip {
+  border-top-color: rgba(246, 231, 193, 0.4);
+  box-shadow:
+    inset 0 2px 0 rgba(246, 231, 193, 0.08),
+    5px 5px 0 rgba(0, 0, 0, 0.3);
+}
+.christmas .control-strip .pbtn:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+}
+
+/* Phone topbar: brand, room code and the live people count always share the
+   first row; every action scrolls sideways on its own row instead of wrapping
+   the page. */
+@media (max-width: 760px) {
+  .christmas .cinema-topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand chip meta'
+      'actions actions actions';
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 7px;
+    padding: 34px 9px 7px;
+    flex-wrap: nowrap;
+    background-size: auto 26px;
+  }
+  .christmas .cinema-brand {
+    grid-area: brand;
+  }
+  .christmas .cinema-topbar .brand-name {
+    display: inline;
+  }
+  .christmas .cinema-brand::after {
+    top: -10px;
+    left: 5px;
+    width: 24px;
+    height: 20px;
+  }
+  .christmas .cinema-topbar .room-chip {
+    grid-area: chip;
+    justify-self: start;
+    min-width: 0;
+  }
+  .christmas .cinema-topbar .topbar-meta {
+    grid-area: meta;
+    display: flex;
+    order: 0;
+    justify-self: end;
+    gap: 5px;
+  }
+  .christmas .cinema-topbar .topbar-actions {
+    grid-area: actions;
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 6px 6px 10px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--gold-dark) transparent;
+    -webkit-overflow-scrolling: touch;
+  }
+  .christmas .cinema-topbar .topbar-actions > * {
+    flex: 0 0 auto;
+  }
+  .christmas .cinema-topbar .room-chip-label {
+    font-size: 11px;
+    letter-spacing: 0.5px;
+  }
+  .christmas .cinema-topbar .room-chip-code {
+    font-size: 16px;
+    letter-spacing: 2px;
+  }
+  .christmas .cinema-topbar .people-count {
+    font-size: 15px;
+  }
+  .christmas .cinema-topbar .topbar-meta .lock-badge {
+    display: none;
+  }
+}

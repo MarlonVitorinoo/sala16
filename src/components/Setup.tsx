@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AvatarPreview } from './AvatarPreview'
+import { uiIcons } from './icons'
 import {
   HAIR_COLORS,
   HAIR_STYLES,
@@ -218,6 +219,11 @@ export function Setup({ mode, initialRoomId, serverError, onBack, onEnter }: Pro
             )}
 
             <button type="submit" className="pbtn pbtn--gold pbtn--big pbtn--wide" disabled={busy}>
+              <img
+                className="btn-icon"
+                src={mode === 'create' ? uiIcons.play : uiIcons.link}
+                alt=""
+              />
               {mode === 'create' ? 'Abrir meu cinema →' : 'Entrar no cinema →'}
             </button>
 

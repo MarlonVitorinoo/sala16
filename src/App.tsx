@@ -69,6 +69,7 @@ export default function App() {
   if (route.name === 'landing') {
     screen = (
       <Landing
+        christmas={christmas}
         onCreate={() => setRoute({ name: 'setup', mode: 'create' })}
         onJoin={() => setRoute({ name: 'setup', mode: 'join' })}
       />
