@@ -787,32 +787,14 @@ img {
   align-items: center;
   justify-content: center;
 }
-.demo-bars {
+.demo-image {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    90deg,
-    #f6e7c1 0 16.6%,
-    #f2c14e 16.6% 33.3%,
-    #d94f70 33.3% 50%,
-    #6ee7d8 50% 66.6%,
-    #9b5de5 66.6% 83.3%,
-    #241636 83.3% 100%
-  );
-  opacity: 0.52;
-  animation: demo-shift 9s steps(9) infinite;
-}
-.demo-logo {
-  position: relative;
-  z-index: 1;
-  padding: 5px 8px;
-  border: 2px solid #0b0714;
-  background: rgba(246, 231, 193, 0.94);
-  color: #0b0714;
-  font-family: 'Press Start 2P', monospace;
-  font-size: clamp(9px, 1.5vw, 18px);
-  letter-spacing: -1px;
-  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.6);
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  image-rendering: pixelated;
 }
 .demo-sub {
   position: absolute;
@@ -832,11 +814,6 @@ img {
   z-index: 2;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
   pointer-events: none;
-}
-@keyframes demo-shift {
-  0% { filter: hue-rotate(0deg) saturate(1); }
-  50% { filter: hue-rotate(8deg) saturate(1.15); }
-  100% { filter: hue-rotate(0deg) saturate(1); }
 }
 
 .screen-standby {
