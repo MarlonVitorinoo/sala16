@@ -31,6 +31,17 @@ export type ActiveShare = {
   isLocal: boolean
 }
 
+/**
+ * A microphone stream that travels separately from the screen share. Every
+ * user has their own stream and their own mute state.
+ */
+export type VoiceStream = {
+  userId: string
+  stream: MediaStream
+  isLocal: boolean
+  muted: boolean
+}
+
 export type ChatMessage = {
   id: string
   userId: string

@@ -6,6 +6,8 @@ import { FocusView } from './FocusView'
 import { PeoplePanel, type PersonEntry } from './PeoplePanel'
 import { SeatPicker } from './SeatPicker'
 import { Toasts } from './Toasts'
+import { VoiceAudio } from './VoiceAudio'
+import { VoiceControls } from './VoiceControls'
 import { MAX_USERS, QUALITY_PRESETS, REACTION_EMOJIS } from '../config'
 import { uiIcons } from './icons'
 import { chatColor } from '../lib/avatar'
@@ -13,6 +15,14 @@ import { inviteUrl } from '../lib/ids'
 import { detectAudio, captureInfo, screenCaptureSupported, audioCaptureHint, describeCaptureError, CaptureError, nativeScreenCaptureAvailable, type CaptureInfo } from '../lib/media'
 import { seatByIndex } from '../lib/seats'
 import type { SalaSession, SessionEvent } from '../lib/room'
+import { resumeAudioContext } from '../lib/audioLevel'
+import { useDucking, useVoiceActivity } from '../lib/useVoiceActivity'
+import {
+  describeVoiceError,
+  readStoredDuckLevel,
+  shouldDuck,
+  writeStoredDuckLevel,
+} from '../lib/voice'
 import type {
   ChatMessage,
   Profile,
@@ -51,6 +61,7 @@ export function Cinema({ session, onLeave }: Props) {
   )
   const roomState = useSyncExternalStore(session.roomState.onChange, session.roomState.get) ?? DEFAULT_ROOM_STATE
   const shares = useSyncExternalStore(session.subscribeShares, session.getShares)
+  const voiceStreams = useSyncExternalStore(session.subscribeVoice, session.getVoiceStreams)
 
   const allProfiles = useMemo(() => {
     const next: Record<string, Profile> = { ...profilesSnapshot }
@@ -66,6 +77,8 @@ export function Cinema({ session, onLeave }: Props) {
   const [shareQuality, setShareQuality] = useState<Quality>(roomState.quality)
   const [muted, setMuted] = useState(false)
   const [volume, setVolume] = useState(1)
+  const [voiceBusy, setVoiceBusy] = useState(false)
+  const [duckLevel, setDuckLevel] = useState(readStoredDuckLevel)
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
       id: 'welcome',
@@ -112,6 +125,30 @@ export function Cinema({ session, onLeave }: Props) {
   const localShare = useMemo(
     () => sharesOrdered.find((share) => share.isLocal) ?? null,
     [sharesOrdered],
+  )
+
+  const localVoice = useMemo(
+    () => voiceStreams.find((voice) => voice.isLocal) ?? null,
+    [voiceStreams],
+  )
+  const remoteVoiceStreams = useMemo(
+    () => voiceStreams.filter((voice) => !voice.isLocal),
+    [voiceStreams],
+  )
+  const voiceActive = Boolean(localVoice)
+  const voiceMuted = localVoice?.muted ?? false
+  // Join-to-hear: the same button enters voice, so leaving also stops remote
+  // playback and clears every speaking tremor.
+  const speaking = useVoiceActivity(voiceActive ? voiceStreams : [])
+  const ducked = useDucking(
+    selectedShare?.stream ?? null,
+    shouldDuck({
+      hasShare: Boolean(selectedShare),
+      movieMuted: muted,
+      volume,
+      voiceActive,
+      remoteVoiceCount: remoteVoiceStreams.length,
+    }),
   )
 
   const screenStream = selectedShare?.stream ?? null
@@ -183,11 +220,25 @@ export function Cinema({ session, onLeave }: Props) {
   const focusRef = useRef<HTMLDivElement>(null)
   const reactionTimers = useRef<Map<string, number>>(new Map())
   const toastTimers = useRef<Map<string, number>>(new Map())
+  const voiceBlockedNotified = useRef(false)
   const chatOpenRef = useRef(chatOpen)
 
   useEffect(() => {
     chatOpenRef.current = chatOpen
   }, [chatOpen])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => writeStoredDuckLevel(duckLevel), 150)
+    return () => window.clearTimeout(timer)
+  }, [duckLevel])
+
+  useEffect(() => {
+    const unlock = () => {
+      void resumeAudioContext()
+    }
+    window.addEventListener('pointerdown', unlock)
+    return () => window.removeEventListener('pointerdown', unlock)
+  }, [])
 
   useEffect(() => {
     if (import.meta.env.DEV) {
@@ -209,6 +260,12 @@ export function Cinema({ session, onLeave }: Props) {
     }, tone === 'error' || tone === 'warn' ? 7000 : 4500)
     toastTimers.current.set(id, timer)
   }, [])
+
+  const notifyVoiceBlocked = useCallback(() => {
+    if (voiceBlockedNotified.current) return
+    voiceBlockedNotified.current = true
+    pushToast('Clique em qualquer lugar para ouvir a voz.', 'info')
+  }, [pushToast])
 
   const dismissToast = (id: string) => {
     const timer = toastTimers.current.get(id)
@@ -538,6 +595,28 @@ export function Cinema({ session, onLeave }: Props) {
     void session.sendReaction(emoji)
   }
 
+  const toggleVoice = useCallback(async () => {
+    if (voiceActive) {
+      session.setVoiceMuted(!voiceMuted)
+      return
+    }
+    setVoiceBusy(true)
+    try {
+      await resumeAudioContext()
+      await session.joinVoice()
+      pushToast('Voz ativada. Fale à vontade.', 'success')
+    } catch (error) {
+      pushToast(describeVoiceError(error), 'error')
+    } finally {
+      setVoiceBusy(false)
+    }
+  }, [pushToast, session, voiceActive, voiceMuted])
+
+  const leaveVoice = useCallback(async () => {
+    await session.leaveVoice()
+    pushToast('Você saiu da voz.', 'info')
+  }, [pushToast, session])
+
   const selfSeat = roomState.seats[session.self.userId]
   const selfSeatInfo = selfSeat !== undefined ? seatByIndex(selfSeat) : null
 
@@ -736,6 +815,7 @@ export function Cinema({ session, onLeave }: Props) {
               stream={screenStream}
               muted={selectedIsLocal || viewMode !== 'sala' || muted}
               volume={volume}
+              speaking={speaking}
               onSeatClick={(seat) => void session.requestSeat(seat)}
               onScreenClick={openFocus}
             />
@@ -849,15 +929,34 @@ export function Cinema({ session, onLeave }: Props) {
                 }}
                 aria-label="Volume da transmissão"
               />
+              <VoiceControls
+                active={voiceActive}
+                muted={voiceMuted}
+                ducked={ducked}
+                duckLevel={duckLevel}
+                busy={voiceBusy}
+                onToggle={() => void toggleVoice()}
+                onLeave={() => void leaveVoice()}
+                onDuckLevel={setDuckLevel}
+              />
             </div>
           </div>
 
           <p className="stage-hint tiny muted">
-            Clique na tela grande para focar · F alterna o foco · C abre o chat · M silencia
+            Clique na tela grande para focar · F alterna o foco · C abre o chat · M silencia o filme · balão entra na voz
           </p>
           <p className="stage-credit tiny">SALA 16 · criado por Marlon Vitorino</p>
         </div>
       </main>
+
+      {voiceActive && (
+        <VoiceAudio
+          streams={remoteVoiceStreams}
+          ducked={ducked}
+          duckLevel={duckLevel}
+          onBlocked={notifyVoiceBlocked}
+        />
+      )}
 
       {chatOpen && (
         <ChatPanel
@@ -1040,6 +1139,10 @@ export function Cinema({ session, onLeave }: Props) {
             muted={muted || selectedIsLocal}
             volume={volume}
             canStop={selectedIsLocal && localShare !== null}
+            voiceActive={voiceActive}
+            voiceMuted={voiceMuted}
+            voiceBusy={voiceBusy}
+            onToggleVoice={() => void toggleVoice()}
             onClose={closeFocus}
             onToggleFullscreen={() => void toggleFullscreen()}
             onToggleMute={() => setMuted((value) => !value)}

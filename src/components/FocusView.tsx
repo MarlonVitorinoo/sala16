@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AvatarPortrait } from './AvatarPreview'
+import { VoiceButton } from './VoiceControls'
 import type { AvatarConfig } from '../types'
 
 type FocusShare = {
@@ -20,6 +21,10 @@ type Props = {
   muted: boolean
   volume: number
   canStop: boolean
+  voiceActive: boolean
+  voiceMuted: boolean
+  voiceBusy: boolean
+  onToggleVoice: () => void
   onClose: () => void
   onToggleFullscreen: () => void
   onToggleMute: () => void
@@ -39,6 +44,10 @@ export function FocusView({
   muted,
   volume,
   canStop,
+  voiceActive,
+  voiceMuted,
+  voiceBusy,
+  onToggleVoice,
   onClose,
   onToggleFullscreen,
   onToggleMute,
@@ -172,6 +181,12 @@ export function FocusView({
             </button>
           )}
           {!hasAudio && <span className="tiny muted">sem áudio</span>}
+          <VoiceButton
+            active={voiceActive}
+            muted={voiceMuted}
+            busy={voiceBusy}
+            onToggle={onToggleVoice}
+          />
           <button
             type="button"
             className="icon-btn"

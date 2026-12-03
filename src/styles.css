@@ -1342,6 +1342,95 @@ img {
   accent-color: var(--gold);
   cursor: pointer;
 }
+.voice-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.voice-btn {
+  position: relative;
+}
+.voice-glyph {
+  display: block;
+  width: 21px;
+  height: 21px;
+}
+.voice-slash {
+  stroke: var(--red);
+}
+.voice-btn::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--ink);
+  background: var(--muted);
+  opacity: 0;
+}
+.voice-btn.is-active::after,
+.voice-btn.is-ducked::after,
+.voice-btn.is-muted::after {
+  opacity: 1;
+}
+.voice-btn.is-active::after {
+  background: var(--teal);
+  box-shadow: 0 0 5px rgba(110, 231, 216, 0.65);
+}
+.voice-btn.is-ducked::after {
+  background: var(--gold);
+  box-shadow: 0 0 5px rgba(242, 193, 78, 0.6);
+}
+.voice-btn.is-muted::after {
+  background: var(--red);
+  box-shadow: 0 0 5px rgba(217, 79, 112, 0.6);
+}
+.voice-btn.is-busy {
+  opacity: 0.55;
+  cursor: wait;
+}
+.voice-duck {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cream-dim, var(--muted));
+  font-size: 10px;
+  white-space: nowrap;
+}
+.voice-duck input {
+  width: 66px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+.voice-duck.is-ducked {
+  color: var(--gold);
+}
+.voice-duck-value {
+  min-width: 28px;
+  color: inherit;
+  font-size: 9px;
+  text-align: right;
+}
+.voice-leave {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+  line-height: 1;
+}
+.voice-audio-sinks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
 .stage-hint {
   margin: 8px 2px 0;
   text-align: center;
@@ -2057,6 +2146,29 @@ img {
   }
   .volume-slider {
     width: 70px;
+  }
+  .voice-controls {
+    gap: 4px;
+    padding-left: 6px;
+  }
+  .voice-glyph {
+    width: 19px;
+    height: 19px;
+  }
+  .voice-duck {
+    font-size: 11px;
+  }
+  .voice-duck input {
+    width: 64px;
+  }
+  .voice-duck-value {
+    min-width: 26px;
+    font-size: 10px;
+  }
+  .voice-leave {
+    width: 28px;
+    height: 28px;
+    font-size: 16px;
   }
   .chat-panel {
     left: 7px;

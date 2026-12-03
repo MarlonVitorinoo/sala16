@@ -15,6 +15,7 @@ type Props = {
   interactive?: boolean
   muted?: boolean
   volume?: number
+  speaking?: ReadonlySet<string>
   onSeatClick?: (seat: number) => void
   onScreenClick?: () => void
 }
@@ -45,6 +46,7 @@ export function CinemaScene({
   interactive = true,
   muted = false,
   volume = 1,
+  speaking,
   onSeatClick,
   onScreenClick,
 }: Props) {
@@ -72,6 +74,7 @@ export function CinemaScene({
       profile,
       isSelf: userId === selfId,
       isHost: userId === hostId,
+      speaking: speaking?.has(userId) ?? false,
     })
   }
   // Keep DOM tags in the same back-to-front order as the canvas so a front

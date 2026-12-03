@@ -27,6 +27,7 @@ import type {
   ReactionPayload,
   RoomState,
   ToastTone,
+  VoiceStream,
 } from '../types'
 import { chatColor, sanitizeAvatar, sanitizeName } from './avatar'
 import {
@@ -46,6 +47,13 @@ import { isSeatAck, normalizeSeatRequest, SeatRequester } from './seatRequest'
 import type { SeatAck, SeatAckReason, SeatRequest } from './seatRequest'
 import { applyBitrate, applyContentHint, captureScreen, stopStream } from './media'
 import { hasTurnServer, resolveIceServers } from './ice'
+import {
+  isStaleVoiceLeave,
+  isVoiceMetadata,
+  readVoiceId,
+  shouldIgnoreVoiceStream,
+  VOICE_KIND,
+} from './voice'
 
 type SalaRoom = Room & RolesPluginApi
 
@@ -194,6 +202,7 @@ export class SalaSession {
   readonly isHost: boolean
 
   localStream: MediaStream | null = null
+  localVoiceStream: MediaStream | null = null
 
   private profile: Profile
   private localShareQuality: Quality | null = null
@@ -202,6 +211,16 @@ export class SalaSession {
   private sharesSnapshot: ActiveShare[] = []
   private shareListeners = new Set<() => void>()
   private watchedStreams = new WeakSet<MediaStream>()
+  private voiceMutedState = false
+  private localVoiceId: string | null = null
+  private remoteVoiceStreams = new Map<string, MediaStream>()
+  private remoteVoiceIds = new Map<string, string>()
+  private pendingVoiceLeaves = new Map<string, string>()
+  private watchedVoiceStreams = new WeakSet<MediaStream>()
+  private voiceSnapshot: VoiceStream[] = []
+  private voiceListeners = new Set<() => void>()
+  private voiceJoinToken = 0
+  private disposed = false
   private eventListeners = new Set<(event: SessionEvent) => void>()
   private seatQueue: Promise<void> = Promise.resolve()
   private seatRequester: SeatRequester | null = null
@@ -214,6 +233,7 @@ export class SalaSession {
   private seatAction
   private seatAckAction
   private focusAction
+  private voiceAction
   private readonly unsubs: Array<() => void> = []
 
   private constructor(
@@ -240,6 +260,7 @@ export class SalaSession {
     this.seatAction = room.makeAction<SeatRequest | number>('seat-req')
     this.seatAckAction = room.makeAction<SeatAck>('seat-ack')
     this.focusAction = room.makeAction<{ at: number }>('focus-req')
+    this.voiceAction = room.makeAction<{ active: boolean; voiceId?: string }>('voice-presence')
 
     if (!this.isHost) {
       this.seatRequester = new SeatRequester({
@@ -371,6 +392,206 @@ export class SalaSession {
     }
   }
 
+  /** Voice streams, local first, then remote users by id. */
+  getVoiceStreams = (): VoiceStream[] => this.voiceSnapshot
+
+  subscribeVoice = (listener: () => void): (() => void) => {
+    this.voiceListeners.add(listener)
+    return () => {
+      this.voiceListeners.delete(listener)
+    }
+  }
+
+  async joinVoice(): Promise<void> {
+    if (this.disposed) {
+      throw new DOMException('A sala foi encerrada.', 'InvalidStateError')
+    }
+    if (this.localVoiceStream) return
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      throw new DOMException('Este navegador não permite usar o microfone.', 'NotSupportedError')
+    }
+
+    // A leave while the permission prompt is open must invalidate this join.
+    const token = ++this.voiceJoinToken
+    const voiceId = makeId(16)
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+      video: false,
+    })
+    if (token !== this.voiceJoinToken || this.disposed) {
+      stopStream(stream)
+      return
+    }
+    const track = stream.getAudioTracks()[0]
+    if (!track) {
+      stopStream(stream)
+      throw new DOMException('O microfone não entregou áudio.', 'NotFoundError')
+    }
+
+    try {
+      track.contentHint = 'speech'
+    } catch {
+      // Older browsers expose contentHint as read-only.
+    }
+    track.enabled = true
+    track.addEventListener('ended', () => {
+      // A stale track from an old join must not leave the current one.
+      if (this.localVoiceStream === stream) void this.leaveVoice()
+    })
+
+    this.localVoiceStream = stream
+    this.localVoiceId = voiceId
+    this.voiceMutedState = false
+    // Show "entering" before the P2P negotiation finishes.
+    this.refreshVoice()
+
+    try {
+      await this.room.addStream(stream, { metadata: { kind: VOICE_KIND, voiceId } })
+    } catch (error) {
+      // A newer join may already own the local slot; never clear it.
+      if (this.localVoiceStream === stream) {
+        this.localVoiceStream = null
+        this.localVoiceId = null
+        this.voiceMutedState = false
+        this.refreshVoice()
+      }
+      stopStream(stream)
+      throw error
+    }
+    if (token !== this.voiceJoinToken || this.disposed) {
+      // The user left while addStream was negotiating; drop the stale stream.
+      this.room.removeStream(stream)
+    }
+  }
+
+  async leaveVoice(): Promise<void> {
+    // Invalidate any getUserMedia/addStream still in flight.
+    ++this.voiceJoinToken
+    const stream = this.localVoiceStream
+    const voiceId = this.localVoiceId
+    if (!stream) return
+    this.localVoiceStream = null
+    this.localVoiceId = null
+    this.voiceMutedState = false
+    this.refreshVoice()
+    this.room.removeStream(stream)
+    // Stop the microphone before the presence round-trip.
+    stopStream(stream)
+    try {
+      await this.voiceAction.send({ active: false, voiceId: voiceId ?? undefined })
+    } catch {
+      // The peer may already be gone; local cleanup still matters.
+    }
+  }
+
+  setVoiceMuted(muted: boolean): void {
+    const stream = this.localVoiceStream
+    if (!stream) return
+    const track = stream.getAudioTracks()[0]
+    if (!track) return
+    track.enabled = !muted
+    this.voiceMutedState = muted
+    this.refreshVoice()
+  }
+
+  private refreshVoice() {
+    const next: VoiceStream[] = []
+    if (this.localVoiceStream) {
+      next.push({
+        userId: this.self.userId,
+        stream: this.localVoiceStream,
+        isLocal: true,
+        muted: this.voiceMutedState,
+      })
+    }
+    const remote = [...this.remoteVoiceStreams.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([userId, stream]): VoiceStream => ({
+        userId,
+        stream,
+        isLocal: false,
+        muted: false,
+      }))
+    next.push(...remote)
+
+    const previous = this.voiceSnapshot
+    const changed =
+      next.length !== previous.length ||
+      next.some((voice, index) => {
+        const current = previous[index]
+        return (
+          !current ||
+          current.userId !== voice.userId ||
+          current.stream !== voice.stream ||
+          current.isLocal !== voice.isLocal ||
+          current.muted !== voice.muted
+        )
+      })
+    if (!changed) return
+    this.voiceSnapshot = next
+    for (const listener of this.voiceListeners) {
+      try {
+        listener()
+      } catch {
+        // A broken UI listener must not stop the voice pipeline.
+      }
+    }
+  }
+
+  private addRemoteVoice(stream: MediaStream, userId: string, metadata: JsonValue | undefined) {
+    const voiceId = readVoiceId(metadata) ?? ''
+    const pending = this.pendingVoiceLeaves.get(userId)
+    if (pending !== undefined) {
+      this.pendingVoiceLeaves.delete(userId)
+      if (shouldIgnoreVoiceStream(pending, voiceId)) return
+    }
+    if (this.remoteVoiceStreams.get(userId) === stream) {
+      this.remoteVoiceIds.set(userId, voiceId)
+      return
+    }
+    this.remoteVoiceStreams.set(userId, stream)
+    this.remoteVoiceIds.set(userId, voiceId)
+    this.refreshVoice()
+
+    if (this.watchedVoiceStreams.has(stream)) return
+    this.watchedVoiceStreams.add(stream)
+    const cleanup = () => {
+      if (this.remoteVoiceStreams.get(userId) === stream) {
+        this.removeRemoteVoice(userId, stream)
+      }
+    }
+    const audio = stream.getAudioTracks()[0]
+    if (audio) {
+      audio.addEventListener('ended', cleanup)
+    } else {
+      stream.addEventListener(
+        'addtrack',
+        () => {
+          const nextAudio = stream.getAudioTracks()[0]
+          if (nextAudio) nextAudio.addEventListener('ended', cleanup)
+        },
+        { once: true },
+      )
+    }
+    stream.addEventListener('inactive', cleanup)
+  }
+
+  private removeRemoteVoice(userId: string, stream?: MediaStream) {
+    const current = this.remoteVoiceStreams.get(userId)
+    if (!current) {
+      this.remoteVoiceIds.delete(userId)
+      return
+    }
+    if (stream && current !== stream) return
+    this.remoteVoiceStreams.delete(userId)
+    this.remoteVoiceIds.delete(userId)
+    this.refreshVoice()
+  }
+
   private refreshShares() {
     const next = [...this.shares.values()].sort(
       (a, b) => a.startedAt - b.startedAt || a.userId.localeCompare(b.userId),
@@ -473,6 +694,18 @@ export class SalaSession {
                 .catch(() => undefined)
             }, 1500)
           }
+          if (this.localVoiceStream && this.localVoiceId) {
+            // The voice stream needs the same late-joiner re-announcement,
+            // with the same voice id so a delayed leave still matches.
+            window.setTimeout(() => {
+              const stream = this.localVoiceStream
+              const voiceId = this.localVoiceId
+              if (!stream || !voiceId) return
+              void this.room
+                .addStream(stream, { metadata: { kind: VOICE_KIND, voiceId } })
+                .catch(() => undefined)
+            }, 1500)
+          }
           if (userId === this.hostUserId && !this.isHost) {
             if (this.hostLeftTimer) {
               clearTimeout(this.hostLeftTimer)
@@ -490,6 +723,9 @@ export class SalaSession {
       this.room.onUserLeave(({ userId }) => {
         if (this.isHost) this.queueSeatWork(() => this.removeSeat(userId))
         this.removeShare(userId)
+        this.remoteVoiceIds.delete(userId)
+        this.pendingVoiceLeaves.delete(userId)
+        this.removeRemoteVoice(userId)
         if (userId === this.hostUserId && !this.isHost) {
           this.hostLeftTimer = setTimeout(() => {
             this.emit({ type: 'host-left' })
@@ -503,6 +739,10 @@ export class SalaSession {
       this.room.onPeerStream(
         (stream, { userId, metadata }) => {
           if (!userId) return
+          if (isVoiceMetadata(metadata)) {
+            this.addRemoteVoice(stream, userId, metadata)
+            return
+          }
           this.addRemoteShare(stream, userId, metadata)
         },
         { replay: true },
@@ -543,6 +783,21 @@ export class SalaSession {
             at: Date.now(),
           },
         })
+      }),
+    )
+
+    this.unsubs.push(
+      this.voiceAction.onMessage((payload, { userId }) => {
+        if (!payload || payload.active !== false) return
+        const voiceId = typeof payload.voiceId === 'string' ? payload.voiceId : ''
+        const current = this.remoteVoiceStreams.get(userId)
+        if (!current) {
+          // Leave arrived before the stream: ignore only that exact join.
+          if (voiceId) this.pendingVoiceLeaves.set(userId, voiceId)
+          return
+        }
+        if (isStaleVoiceLeave(this.remoteVoiceIds.get(userId), voiceId)) return
+        this.removeRemoteVoice(userId, current)
       }),
     )
 
@@ -855,6 +1110,8 @@ export class SalaSession {
   }
 
   async leave() {
+    this.disposed = true
+    ++this.voiceJoinToken
     if (this.hostLeftTimer) clearTimeout(this.hostLeftTimer)
     this.seatRequester?.dispose()
     this.seatRequester = null
@@ -862,6 +1119,7 @@ export class SalaSession {
       clearInterval(this.seatReconcileTimer)
       this.seatReconcileTimer = null
     }
+    await this.leaveVoice()
     await this.stopShare()
     for (const unsub of this.unsubs) {
       try {

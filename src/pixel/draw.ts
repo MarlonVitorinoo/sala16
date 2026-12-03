@@ -10,6 +10,7 @@ export type SceneCharacter = {
   profile: Profile
   isSelf: boolean
   isHost: boolean
+  speaking: boolean
 }
 
 export type SceneData = {
@@ -51,6 +52,29 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
  * camera. Every row fits inside the 88px seat pitch and the stage bottom.
  */
 const FULL_ROW_HEIGHT = [54, 66, 78] as const
+
+/**
+ * The speaking tremor is the only motion signal on the character. Under
+ * reduced-motion it is disabled entirely, with no horizontal oscillation.
+ */
+let reducedMotion: boolean | null = null
+function prefersReducedMotion(): boolean {
+  if (reducedMotion !== null) return reducedMotion
+  try {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      reducedMotion = false
+      return reducedMotion
+    }
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    reducedMotion = query.matches
+    query.addEventListener?.('change', (event) => {
+      reducedMotion = event.matches
+    })
+  } catch {
+    reducedMotion = false
+  }
+  return reducedMotion
+}
 
 /**
  * Keep the front row a couple of pixels above the canvas edge so the chair
@@ -117,7 +141,14 @@ function emptySeatMarker(ctx: Ctx, seat: Seat, hovered: boolean) {
   ctx.globalAlpha = 1
 }
 
-function drawFullCharacter(ctx: Ctx, seat: Seat, profile: Profile, isHost = false) {
+function drawFullCharacter(
+  ctx: Ctx,
+  seat: Seat,
+  profile: Profile,
+  isHost = false,
+  speaking = false,
+  time = 0,
+) {
   const sprite = getSprite(isHost ? KING.full : characterAt(profile.avatar.character).full)
   const box = seatFullBox(seat, sprite)
 
@@ -130,8 +161,16 @@ function drawFullCharacter(ctx: Ctx, seat: Seat, profile: Profile, isHost = fals
     return
   }
 
+  let dx = 0
+  let dy = 0
+  if (speaking && !prefersReducedMotion()) {
+    const phase = (seat.index * 1.7) % (Math.PI * 2)
+    dx = Math.round(Math.sin(time / 30 + phase))
+    dy = Math.round(Math.cos(time / 45 + phase) * 0.6)
+  }
+
   ctx.imageSmoothingEnabled = false
-  ctx.drawImage(sprite, box.x, box.y, box.w, box.h)
+  ctx.drawImage(sprite, box.x + dx, box.y + dy, box.w, box.h)
 }
 
 function drawScreen(ctx: Ctx, sharing: boolean) {
@@ -258,7 +297,14 @@ export function drawScene(ctx: Ctx, data: SceneData) {
   for (const seat of SEATS) {
     const character = bySeat.get(seat.index)
     if (character) {
-      drawFullCharacter(ctx, seat, character.profile, character.isHost)
+      drawFullCharacter(
+        ctx,
+        seat,
+        character.profile,
+        character.isHost,
+        character.speaking,
+        data.time,
+      )
     } else {
       emptySeatMarker(ctx, seat, data.hoverSeat === seat.index)
     }
