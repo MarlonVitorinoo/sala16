@@ -107,7 +107,7 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
 
       <header className="site-header">
         <a className="brand" href="./" aria-label="Sala 16 — início">
-          <img className="brand-mark" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
           <span className="brand-name">
             SALA<span>16</span>
           </span>
@@ -143,16 +143,6 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
               Compartilhe a tela com áudio, escolha seu personagem e assista junto — como se
               todos estivessem na mesma fileira.
             </p>
-            <div className="hero-actions">
-              <button type="button" className="pbtn pbtn--gold pbtn--big" onClick={onCreate}>
-                <img className="btn-icon" src={uiIcons.play} alt="" />
-                Abrir meu cinema
-              </button>
-              <button type="button" className="pbtn pbtn--big" onClick={onJoin}>
-                <img className="btn-icon" src={uiIcons.link} alt="" />
-                Tenho um código
-              </button>
-            </div>
             <ul className="hero-facts" aria-label="Destaques">
               <li>
                 <img className="fact-icon" src={uiIcons.noAccount} alt="" />

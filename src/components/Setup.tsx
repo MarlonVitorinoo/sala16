@@ -58,7 +58,7 @@ export function Setup({ mode, initialRoomId, serverError, onBack, onEnter }: Pro
     <div className="setup-page">
       <header className="site-header">
         <button type="button" className="brand brand-button" onClick={onBack} aria-label="Voltar ao início">
-          <img className="brand-mark" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
           <span className="brand-name">
             SALA<span>16</span>
           </span>
