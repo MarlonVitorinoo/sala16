@@ -641,7 +641,7 @@ export function Cinema({ session, onLeave }: Props) {
     <div className="cinema-page">
       <header className="cinema-topbar">
         <div className="cinema-brand">
-          <img className="brand-mark small" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
+          <img className="brand-mark small" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
           <span className="brand-name small">
             SALA<span>16</span>
           </span>
