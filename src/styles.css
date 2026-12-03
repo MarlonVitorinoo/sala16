@@ -2444,38 +2444,9 @@ img {
 .christmas .landing .brand {
   position: relative;
 }
-.christmas .landing .brand::after {
-  content: '';
-  position: absolute;
-  top: -9px;
-  left: 22px;
-  width: 34px;
-  height: 26px;
-  background: url('./assets/xmas/hat.png') center / contain no-repeat;
-  image-rendering: pixelated;
-  transform: rotate(-10deg);
-  filter: drop-shadow(2px 2px 0 #000);
-  pointer-events: none;
-  z-index: 2;
-}
 .christmas .landing .header-actions .pbtn--gold {
   position: relative;
   overflow: visible;
-}
-.christmas .landing .header-actions .pbtn--gold::after {
-  content: '';
-  position: absolute;
-  top: -15px;
-  right: -12px;
-  width: 38px;
-  height: 30px;
-  background: url('./assets/xmas/hat.png') center / contain no-repeat;
-  image-rendering: pixelated;
-  transform: scaleX(-1) rotate(-10deg);
-  transform-origin: 60% 80%;
-  filter: drop-shadow(3px 3px 0 #000);
-  pointer-events: none;
-  z-index: 3;
 }
 
 /* Three-column hero: a narrow rail for the tree, copy, preview. */
@@ -2797,12 +2768,6 @@ img {
   }
 }
 
-@media (max-width: 1320px) {
-  .christmas .landing .header-actions .pbtn--gold::after {
-    right: -8px;
-  }
-}
-
 @media (max-width: 1020px) {
   .christmas .landing .hero {
     grid-template-columns: 1fr;
@@ -2831,19 +2796,6 @@ img {
   .christmas .landing .site-header {
     padding-top: 50px;
     padding-bottom: 12px;
-  }
-  .christmas .landing .brand::after {
-    top: -8px;
-    left: 16px;
-    width: 26px;
-    height: 20px;
-  }
-  .christmas .landing .header-actions .pbtn--gold::after {
-    top: -14px;
-    right: -10px;
-    width: 32px;
-    height: 25px;
-    transform: scaleX(-1) rotate(-10deg);
   }
   .christmas .landing .hero {
     padding-top: 10px;
@@ -2943,9 +2895,6 @@ img {
   .christmas .landing .hero-title--xmas {
     margin-bottom: 16px;
   }
-  .christmas .landing .header-actions .pbtn--gold::after {
-    right: -2px;
-  }
   .christmas .panel {
     padding-top: 44px;
   }
@@ -3007,8 +2956,7 @@ img {
   }
 }
 
-/* At phone widths the two header CTAs get their own full-width row, so the
-   Santa hat never sits on top of the other button. */
+/* At phone widths the two header CTAs get their own full-width row. */
 @media (max-width: 420px) {
   .christmas .landing .site-header {
     flex-wrap: wrap;
@@ -3026,9 +2974,6 @@ img {
     min-width: 0;
     font-size: 15px;
     padding: 9px 6px;
-  }
-  .christmas .landing .header-actions .pbtn--gold::after {
-    content: none;
   }
 }
 
