@@ -3,6 +3,7 @@ import { MAX_SEATS, SCREEN, STAGE_H, STAGE_W } from '../config'
 import type { Profile } from '../types'
 import { SEATS, seatAtPoint } from '../lib/seats'
 import { drawScene, seatFullTop, type SceneCharacter } from '../pixel/draw'
+import demoImage from '../assets/cinema-doom.png'
 
 type Props = {
   profiles: Record<string, Profile>
@@ -182,8 +183,7 @@ export function CinemaScene({
 
         {demo && (
           <div className="demo-screen" style={screenStyle} aria-hidden="true">
-            <div className="demo-bars" />
-            <span className="demo-logo">SALA 16</span>
+            <img className="demo-image" src={demoImage} alt="" />
             <span className="demo-sub">PRÉVIA</span>
             <span className="demo-scanlines" />
           </div>
