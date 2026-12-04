@@ -359,6 +359,31 @@ describe('describeCaptureError', () => {
     expect(message.startsWith('Falha interna na captura (WeirdError: xxx')).toBe(true)
     expect(message.length).toBeLessThanOrEqual('Falha interna na captura ()'.length + 140)
   })
+
+  it('mostra a causa de um Error comum', () => {
+    expect(describeCaptureError(new Error('boom'))).toBe('Falha interna na captura (Error: boom)')
+  })
+})
+
+describe('diagnóstico de captura', () => {
+  it('reporta a falha de captureScreenDetailed uma única vez ao app desktop', async () => {
+    stubMediaDevices({
+      getDisplayMedia: async () => {
+        throw namedError('WeirdError', 'boom')
+      },
+    })
+    const captureError = vi.fn()
+    ;(globalThis as { __sala16DiagBridge?: unknown }).__sala16DiagBridge = { captureError }
+    try {
+      await expect(captureScreenDetailed('720p', { mode: 'system' })).rejects.toBeInstanceOf(
+        CaptureError,
+      )
+      expect(captureError).toHaveBeenCalledTimes(1)
+      expect(captureError.mock.calls[0]?.[0]).toContain('boom')
+    } finally {
+      delete (globalThis as { __sala16DiagBridge?: unknown }).__sala16DiagBridge
+    }
+  })
 })
 
 describe('buildDisplayMediaAttempts', () => {
