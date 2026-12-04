@@ -20,10 +20,10 @@ export type RoomState = {
 
 /**
  * Where the audio of a screen share came from. `tab` is isolated by the
- * browser; `cable` is an OS virtual audio device; `system` is the whole
- * Windows/macOS mix, always chosen explicitly. `window` is reserved for a
- * future native per-window audio source and is never used as a silent
- * fallback.
+ * browser; `system` is the computer playback mix captured natively with a
+ * window or the whole screen. `window` and `cable` are legacy values kept so
+ * metadata from older clients still parses; new captures never use them as a
+ * silent fallback.
  */
 export type ShareAudioSource = 'window' | 'tab' | 'cable' | 'system' | 'none'
 

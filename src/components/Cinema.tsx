@@ -18,11 +18,8 @@ import {
   captureInfo,
   describeCaptureError,
   detectAudio,
-  listAudioInputs,
   nativeScreenCaptureAvailable,
-  requestAudioDeviceAccess,
   screenCaptureSupported,
-  type AudioInput,
   type CaptureInfo,
   type CaptureMode,
 } from '../lib/media'
@@ -46,7 +43,6 @@ import type {
   Toast,
   ToastTone,
 } from '../types'
-import { AudioInputMeter } from './AudioInputMeter'
 
 type Props = {
   session: SalaSession
@@ -131,49 +127,8 @@ export function Cinema({ session, onLeave }: Props) {
   const [audioWarning, setAudioWarning] = useState<string | null>(null)
   const [fatal, setFatal] = useState<{ title: string; message: string } | null>(null)
   const [hostLeft, setHostLeft] = useState(false)
-  const [captureMode, setCaptureMode] = useState<CaptureMode>('cable')
-  const [audioInputs, setAudioInputs] = useState<AudioInput[]>([])
-  const [cableId, setCableId] = useState('')
-  const [audioInputsBusy, setAudioInputsBusy] = useState(false)
-  const [audioAccessError, setAudioAccessError] = useState<string | null>(null)
-  const [monitorLocal, setMonitorLocal] = useState(false)
-
-  const refreshAudioInputs = useCallback(async () => {
-    setAudioInputsBusy(true)
-    try {
-      const inputs = await listAudioInputs()
-      setAudioInputs(inputs)
-      setCableId((current) => {
-        if (current && inputs.some((input) => input.deviceId === current)) return current
-        return inputs.find((input) => input.isCable)?.deviceId ?? ''
-      })
-    } finally {
-      setAudioInputsBusy(false)
-    }
-  }, [])
-
-  const unlockAudioDevices = useCallback(async () => {
-    setAudioInputsBusy(true)
-    setAudioAccessError(null)
-    try {
-      await requestAudioDeviceAccess()
-      await refreshAudioInputs()
-    } catch (error) {
-      setAudioAccessError(describeCaptureError(error))
-    } finally {
-      setAudioInputsBusy(false)
-    }
-  }, [refreshAudioInputs])
-
-  useEffect(() => {
-    if (!shareOpen) return
-    void refreshAudioInputs()
-    const media = navigator.mediaDevices
-    if (!media?.addEventListener) return
-    const onChange = () => void refreshAudioInputs()
-    media.addEventListener('devicechange', onChange)
-    return () => media.removeEventListener('devicechange', onChange)
-  }, [shareOpen, refreshAudioInputs])
+  const [captureMode, setCaptureMode] = useState<CaptureMode>('window')
+  const [audioFallback, setAudioFallback] = useState<CaptureMode | null>(null)
 
   /**
    * All active screens, host first, then by start time. The Salas tabs use
@@ -538,21 +493,14 @@ export function Cinema({ session, onLeave }: Props) {
 
   const areHost = session.isHost
   const nativeShare = nativeScreenCaptureAvailable()
-  const selectedAudioInput = audioInputs.find((input) => input.deviceId === cableId) ?? null
-  const needsAudioAccess = audioInputs.some((input) => !input.label)
-  const canStartShare =
-    screenCaptureSupported() &&
-    !busyShare &&
-    (nativeShare || captureMode !== 'cable' || Boolean(cableId))
+  const canStartShare = screenCaptureSupported() && !busyShare
   const startShareLabel = nativeShare
     ? 'Transmitir tela do celular'
-    : captureMode === 'cable'
-      ? 'Escolher aplicativo'
-      : captureMode === 'tab'
-        ? 'Escolher aba'
-        : captureMode === 'system'
-          ? 'Escolher tela inteira'
-          : 'Escolher janela'
+    : captureMode === 'tab'
+      ? 'Escolher aba'
+      : captureMode === 'system'
+        ? 'Escolher tela inteira'
+        : 'Escolher app ou janela'
 
   const copyText = async (text: string): Promise<boolean> => {
     try {
@@ -606,22 +554,14 @@ export function Cinema({ session, onLeave }: Props) {
       )
       return
     }
-    if (captureMode === 'cable' && !cableId) {
-      setShareOpen(true)
-      pushToast('Escolha o cabo virtual para isolar o som do app.', 'warn')
-      return
-    }
 
     setBusyShare(true)
     setShareOpen(false)
     setAudioWarning(null)
+    setAudioFallback(null)
     try {
-      const result = await session.startShare(shareQuality, {
-        mode: captureMode,
-        audioDeviceId: captureMode === 'cable' ? cableId : undefined,
-      })
+      const result = await session.startShare(shareQuality, { mode: captureMode })
       setSelectedShareId(session.self.userId)
-      setMonitorLocal(result.audioSource === 'cable')
       const info = captureInfo(result.stream)
       if (info.frameRate > 0 && info.frameRate < 50) {
         pushToast(
@@ -641,25 +581,18 @@ export function Cinema({ session, onLeave }: Props) {
           const hint =
             result.notice ??
             audioCaptureHint(result.stream, captureMode) ??
-            'Nenhum som foi capturado. Confira a saída do aplicativo e tente de novo.'
+            'Nenhum som foi capturado. Compartilhe de novo e marque a opção de áudio no seletor.'
           setAudioWarning(hint)
-          pushToast(
-            captureMode === 'cable'
-              ? 'O cabo está conectado, mas nenhum som chegou agora. Dê play no jogo e veja o aviso no topo.'
-              : 'Nenhum áudio foi capturado. Veja o aviso no topo.',
-            'warn',
-          )
+          if (!nativeShare && captureMode !== 'system') setAudioFallback(captureMode)
+          pushToast('Nenhum áudio foi capturado. Veja o aviso no topo.', 'warn')
         } else {
           setAudioWarning(result.notice)
+          setAudioFallback(null)
         }
       }
     } catch (error) {
       if (error instanceof CaptureError && error.kind === 'cancelled') return
       if (error instanceof DOMException && error.name === 'AbortError') return
-      if (error instanceof CaptureError && error.kind === 'device') {
-        // Let the user pick/fix the cable without starting from scratch.
-        setShareOpen(true)
-      }
       pushToast(
         nativeShare && error instanceof Error && error.message
           ? error.message
@@ -673,8 +606,16 @@ export function Cinema({ session, onLeave }: Props) {
 
   const stopShare = async () => {
     await session.stopShare()
-    setMonitorLocal(false)
     setAudioWarning(null)
+    setAudioFallback(null)
+  }
+
+  const retryWithSystemAudio = () => {
+    setCaptureMode('system')
+    setShareOpen(true)
+    setAudioWarning(null)
+    setAudioFallback(null)
+    pushToast('Escolha a tela inteira e marque “Compartilhar áudio do sistema”.', 'info')
   }
 
   const changeQuality = async (quality: Quality) => {
@@ -881,9 +822,20 @@ export function Cinema({ session, onLeave }: Props) {
       {audioWarning && (
         <div className="audio-warning" role="status">
           <span>{audioWarning}</span>
-          <button type="button" className="icon-btn" onClick={() => setAudioWarning(null)} aria-label="Fechar aviso">
-            ✕
-          </button>
+          <div className="audio-warning-actions">
+            {audioFallback && (
+              <button
+                type="button"
+                className="pbtn pbtn--ghost pbtn--small"
+                onClick={retryWithSystemAudio}
+              >
+                Tentar tela inteira com som
+              </button>
+            )}
+            <button type="button" className="icon-btn" onClick={() => setAudioWarning(null)} aria-label="Fechar aviso">
+              ✕
+            </button>
+          </div>
         </div>
       )}
 
@@ -933,17 +885,6 @@ export function Cinema({ session, onLeave }: Props) {
                 <span className="live-banner-text">
                   SUA SALA {localShareNumber} ESTÁ NO AR
                 </span>
-                {localShare.audioSource === 'cable' && (
-                  <button
-                    type="button"
-                    className="pbtn pbtn--ghost pbtn--small"
-                    onClick={() => setMonitorLocal((value) => !value)}
-                    aria-pressed={monitorLocal}
-                    title="O cabo tira o som do jogo dos alto-falantes; ouça aqui no seu fone."
-                  >
-                    {monitorLocal ? '🔊 Ouvindo o jogo' : '🔇 Sem som local'}
-                  </button>
-                )}
                 {!selectedIsLocal && (
                   <button
                     type="button"
@@ -1076,14 +1017,6 @@ export function Cinema({ session, onLeave }: Props) {
         </div>
       </main>
 
-      {localShare && (
-        <LocalAudioMonitor
-          stream={localShare.stream}
-          enabled={monitorLocal && !muted}
-          volume={volume}
-        />
-      )}
-
       {voiceActive && (
         <VoiceAudio
           streams={remoteVoiceStreams}
@@ -1163,23 +1096,28 @@ export function Cinema({ session, onLeave }: Props) {
             ) : (
               <>
                 <p className="share-intro">
-                  O navegador sozinho não entrega áudio por aplicativo. Escolha um modo isolado
-                  (aba ou cabo virtual) ou assuma a tela inteira com todo o som do PC.
+                  Escolha o que transmitir. O navegador captura o som nativo do PC ou da aba:
+                  sem instalar nada e sem abrir microfone.
+                </p>
+                <p className="share-compat tiny muted">
+                  Chrome, Edge, Opera GX e Brave. No Windows o som do PC é nativo; se a janela
+                  vier sem áudio, use <b>Tela inteira</b>. Em macOS/Linux, ou se o navegador
+                  bloquear o som do PC, use <b>Aba</b>.
                 </p>
 
                 <div className="share-modes" role="radiogroup" aria-label="Modo de captura">
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={captureMode === 'cable'}
-                    className={`share-mode ${captureMode === 'cable' ? 'is-active' : ''}`}
-                    onClick={() => setCaptureMode('cable')}
+                    aria-checked={captureMode === 'window'}
+                    className={`share-mode ${captureMode === 'window' ? 'is-active' : ''}`}
+                    onClick={() => setCaptureMode('window')}
                   >
                     <span className="share-mode-top">
-                      <strong>App + cabo</strong>
+                      <strong>App ou janela</strong>
                       <span className="share-mode-tag">recomendado</span>
                     </span>
-                    <span>Som isolado do jogo ou aplicativo.</span>
+                    <span>Vídeo do app + som do PC.</span>
                   </button>
                   <button
                     type="button"
@@ -1190,21 +1128,9 @@ export function Cinema({ session, onLeave }: Props) {
                   >
                     <span className="share-mode-top">
                       <strong>Aba do navegador</strong>
-                      <span className="share-mode-tag share-mode-tag--easy">sem instalar</span>
+                      <span className="share-mode-tag share-mode-tag--easy">isolado</span>
                     </span>
-                    <span>Áudio isolado da aba. Ideal para vídeos e jogos web.</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={captureMode === 'window'}
-                    className={`share-mode ${captureMode === 'window' ? 'is-active' : ''}`}
-                    onClick={() => setCaptureMode('window')}
-                  >
-                    <span className="share-mode-top">
-                      <strong>Janela sem áudio</strong>
-                    </span>
-                    <span>Só vídeo, para quem não precisa de som.</span>
+                    <span>Só o som daquela aba.</span>
                   </button>
                   <button
                     type="button"
@@ -1217,107 +1143,9 @@ export function Cinema({ session, onLeave }: Props) {
                       <strong>Tela inteira</strong>
                       <span className="share-mode-tag share-mode-tag--warn">todo o PC</span>
                     </span>
-                    <span>Transmite o áudio do sistema inteiro.</span>
+                    <span>Todo o som do computador.</span>
                   </button>
                 </div>
-
-                {captureMode === 'cable' && (
-                  <div className="share-panel">
-                    <strong>Áudio só do aplicativo</strong>
-                    <p>
-                      Mande o jogo para o cabo virtual e escolha esse cabo aqui. Depois clique em{' '}
-                      <b>Escolher aplicativo</b> e selecione a janela do jogo no seletor do
-                      navegador. O site transmite somente o som que passar pelo cabo.
-                    </p>
-                    <div className="device-row">
-                      <label className="device-field">
-                        <span>CABO VIRTUAL</span>
-                        <select
-                          value={cableId}
-                          onChange={(event) => setCableId(event.target.value)}
-                          disabled={audioInputsBusy}
-                        >
-                          <option value="">
-                            {audioInputs.length ? 'Escolha o dispositivo' : 'Nenhum cabo encontrado'}
-                          </option>
-                          {audioInputs.map((input, index) => (
-                            <option key={input.deviceId} value={input.deviceId}>
-                              {input.label || `Dispositivo ${index + 1}`}
-                              {input.isCable ? ' · cabo' : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <button
-                        type="button"
-                        className="pbtn pbtn--ghost pbtn--small"
-                        onClick={() => void refreshAudioInputs()}
-                        disabled={audioInputsBusy}
-                      >
-                        {audioInputsBusy ? 'Procurando…' : 'Atualizar'}
-                      </button>
-                    </div>
-
-                    {needsAudioAccess && (
-                      <div className="share-note">
-                        <span>O navegador esconde os nomes até você liberar a lista.</span>
-                        <button
-                          type="button"
-                          className="pbtn pbtn--ghost pbtn--small"
-                          onClick={() => void unlockAudioDevices()}
-                          disabled={audioInputsBusy}
-                        >
-                          Liberar dispositivos
-                        </button>
-                      </div>
-                    )}
-
-                    {audioAccessError && (
-                      <p className="form-error" role="alert">
-                        {audioAccessError}
-                      </p>
-                    )}
-
-                    {cableId && <AudioInputMeter deviceId={cableId} />}
-
-                    {selectedAudioInput && !selectedAudioInput.isCable && (
-                      <p className="share-note warn">
-                        Esse dispositivo não parece um cabo virtual. Se for um microfone, ele
-                        também captura o som da sala.
-                      </p>
-                    )}
-
-                    {!cableId && (
-                      <p className="share-note warn">
-                        Sem cabo selecionado. Siga o passo a passo abaixo ou escolha outro modo.
-                      </p>
-                    )}
-
-                    <details className="share-setup">
-                      <summary>Como configurar o cabo virtual (uma vez)</summary>
-                      <ol>
-                        <li>
-                          Instale o{' '}
-                          <a href="https://vb-audio.com/Cable/" target="_blank" rel="noreferrer">
-                            VB-CABLE
-                          </a>{' '}
-                          e reinicie o navegador se ele não aparecer.
-                        </li>
-                        <li>
-                          No jogo ou app, escolha a saída <b>CABLE Input (VB-Audio Virtual Cable)</b>.
-                        </li>
-                        <li>
-                          Aqui, escolha <b>CABLE Output (VB-Audio Virtual Cable)</b> e clique em{' '}
-                          <b>Testar áudio</b>.
-                        </li>
-                        <li>
-                          O site toca o som para você. Não precisa marcar “Ouvir este dispositivo”
-                          no Windows.
-                        </li>
-                      </ol>
-                    </details>
-                  </div>
-                )}
 
                 {captureMode === 'tab' && (
                   <div className="share-panel">
@@ -1325,17 +1153,19 @@ export function Cinema({ session, onLeave }: Props) {
                     <p>
                       No seletor do navegador, escolha a aba e marque{' '}
                       <b>Compartilhar áudio da aba</b>. Funciona para YouTube, Twitch, players e
-                      jogos que rodam no navegador.
+                      jogos que rodam no navegador. Nenhum outro som do PC entra.
                     </p>
                   </div>
                 )}
 
                 {captureMode === 'window' && (
                   <div className="share-panel">
-                    <strong>Janela só com vídeo</strong>
+                    <strong>Janela do jogo ou aplicativo</strong>
                     <p>
-                      O navegador atual ainda não entrega áudio isolado de janela. Para ouvir o
-                      jogo, use <b>App + cabo</b> ou compartilhe a aba dele.
+                      No seletor do navegador, escolha a janela do app e marque{' '}
+                      <b>Compartilhar áudio do sistema</b>. O áudio vem do PC, porque o navegador
+                      não isola um aplicativo fora dele sem instalar nada. Para isolar, use{' '}
+                      <b>Aba do navegador</b>.
                     </p>
                   </div>
                 )}
@@ -1345,7 +1175,7 @@ export function Cinema({ session, onLeave }: Props) {
                     <strong>Todo o som do computador</strong>
                     <p>
                       Notificações, chamadas e outros apps também vão para a sala. Use só quando
-                      quiser compartilhar o PC inteiro.
+                      quiser compartilhar o PC inteiro. O microfone continua desligado.
                     </p>
                   </div>
                 )}
@@ -1379,8 +1209,8 @@ export function Cinema({ session, onLeave }: Props) {
             ) : (
               <div className="share-summary tiny muted">
                 <p>
-                  <b>App + cabo</b> e <b>Aba</b> isolam o áudio. <b>Tela inteira</b> transmite
-                  todo o som do PC. Quem assiste não instala nada.
+                  <b>App ou janela</b> e <b>Tela inteira</b> transmitem o som do PC; <b>Aba</b>{' '}
+                  transmite só o som da aba. Quem assiste não instala nada.
                 </p>
                 <p>
                   Quando mais de uma pessoa transmite, aparecem as abas Sala 1, Sala 2… até 12.
@@ -1391,9 +1221,6 @@ export function Cinema({ session, onLeave }: Props) {
             )}
 
             <div className="modal-actions">
-              {captureMode === 'cable' && !cableId && !nativeShare && (
-                <span className="share-cta-hint tiny muted">Escolha o cabo para liberar</span>
-              )}
               <button type="button" className="pbtn pbtn--ghost" onClick={() => setShareOpen(false)}>
                 Cancelar
               </button>
@@ -1402,11 +1229,6 @@ export function Cinema({ session, onLeave }: Props) {
                 className="pbtn pbtn--gold"
                 onClick={() => void startShare()}
                 disabled={!canStartShare}
-                title={
-                  captureMode === 'cable' && !cableId
-                    ? 'Escolha o cabo virtual para isolar o áudio do aplicativo.'
-                    : undefined
-                }
               >
                 <img className="btn-icon" src={uiIcons.play} alt="" />
                 {screenCaptureSupported() ? startShareLabel : 'Captura indisponível'}
@@ -1478,51 +1300,5 @@ export function Cinema({ session, onLeave }: Props) {
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>
-  )
-}
-
-/**
- * The cable routes the game away from the normal speakers, so the host needs
- * a local monitor to keep hearing it. The visible stage stays muted for local
- * shares to avoid playing the same track twice.
- */
-function LocalAudioMonitor({
-  stream,
-  enabled,
-  volume,
-}: {
-  stream: MediaStream
-  enabled: boolean
-  volume: number
-}) {
-  const ref = useRef<HTMLAudioElement>(null)
-
-  useEffect(() => {
-    const element = ref.current
-    if (!element) return
-    element.muted = true
-    element.srcObject = stream
-    void element.play().catch(() => undefined)
-    return () => {
-      element.pause()
-      element.srcObject = null
-    }
-  }, [stream])
-
-  useEffect(() => {
-    const element = ref.current
-    if (!element) return
-    element.muted = !enabled
-    element.volume = Math.max(0, Math.min(1, volume))
-  }, [enabled, volume])
-
-  return (
-    <audio
-      ref={ref}
-      autoPlay
-      playsInline
-      aria-hidden="true"
-      style={{ display: 'none' }}
-    />
   )
 }

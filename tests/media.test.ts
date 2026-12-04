@@ -8,9 +8,6 @@ import {
   captureScreenDetailed,
   describeCaptureError,
   hasAudioTrack,
-  isVirtualCableLabel,
-  listAudioInputs,
-  requestAudioDeviceAccess,
   type CaptureOptions,
 } from '../src/lib/media'
 import type { Quality } from '../src/types'
@@ -36,7 +33,6 @@ type FakeTrack = {
 type MediaStub = {
   getDisplayMedia?: (constraints?: DisplayConstraints) => Promise<MediaStream>
   getUserMedia?: (constraints?: MediaStreamConstraints) => Promise<MediaStream>
-  enumerateDevices?: () => Promise<MediaDeviceInfo[]>
 }
 
 const preset = QUALITY_PRESETS['1080p']
@@ -83,10 +79,8 @@ function stubMediaDevices(stub: MediaStub = {}) {
       stub.getDisplayMedia ?? (async (_constraints?: DisplayConstraints) => fakeStream()),
     ),
     getUserMedia: vi.fn(
-      stub.getUserMedia ??
-        (async (_constraints?: MediaStreamConstraints) => fakeStream([fakeTrack('audio')])),
+      stub.getUserMedia ?? (async (_constraints?: MediaStreamConstraints) => fakeStream()),
     ),
-    enumerateDevices: vi.fn(stub.enumerateDevices ?? (async () => [] as MediaDeviceInfo[])),
   }
   vi.stubGlobal('navigator', { mediaDevices })
   return mediaDevices
@@ -110,7 +104,160 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('captureScreenDetailed — modo sistema', () => {
+describe('captura nativa sem instalação', () => {
+  it('nunca chama getUserMedia em nenhum modo de compartilhamento', async () => {
+    for (const mode of ['window', 'tab', 'system'] as const) {
+      const media = stubMediaDevices({
+        getDisplayMedia: async () =>
+          fakeStream([fakeTrack('video'), fakeTrack('audio')]),
+      })
+
+      await captureScreenDetailed('1080p', { mode })
+
+      expect(media.getUserMedia).not.toHaveBeenCalled()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('não expõe mais opção de dispositivo de áudio', () => {
+    const attempts = [
+      ...buildDisplayMediaAttempts(preset, 'window'),
+      ...buildDisplayMediaAttempts(preset, 'tab'),
+      ...buildDisplayMediaAttempts(preset, 'system'),
+    ]
+
+    for (const attempt of attempts) {
+      expect(attempt).not.toHaveProperty('audioDeviceId')
+      expect(attempt).not.toHaveProperty('deviceId')
+    }
+  })
+})
+
+describe('janela do app com áudio nativo', () => {
+  it('pede o áudio do PC junto com o vídeo da janela', async () => {
+    const audio = fakeTrack('audio')
+    const media = stubMediaDevices({
+      getDisplayMedia: async () =>
+        fakeStream([fakeTrack('video', { displaySurface: 'window' }), audio]),
+    })
+
+    const result = await captureScreenDetailed('1080p', { mode: 'window' })
+
+    expect(media.getDisplayMedia).toHaveBeenCalledTimes(1)
+    const attempt = media.getDisplayMedia.mock.calls[0]?.[0] as DisplayConstraints
+    expect(attempt.audio).toBe(true)
+    expect(attempt.systemAudio).toBe('include')
+    expect(attempt.windowAudio).toBe('system')
+    expect(attempt.video).toMatchObject({
+      displaySurface: 'window',
+      width: { ideal: preset.width },
+      height: { ideal: preset.height },
+      frameRate: { ideal: preset.frameRate, max: preset.frameRate },
+    })
+    expect(result.audioSource).toBe('system')
+    expect(result.displaySurface).toBe('window')
+    expect(result.notice).toBeNull()
+    expect(result.stream.getAudioTracks()).toEqual([audio])
+    expect(audio.stop).not.toHaveBeenCalled()
+    expect(media.getUserMedia).not.toHaveBeenCalled()
+  })
+
+  it('avisa sem abrir microfone quando o seletor não entrega áudio', async () => {
+    const media = stubMediaDevices({
+      getDisplayMedia: async () => fakeStream([fakeTrack('video', { displaySurface: 'window' })]),
+    })
+
+    const result = await captureScreenDetailed('1080p', { mode: 'window' })
+
+    expect(result.audioSource).toBe('none')
+    expect(result.notice).toContain('áudio do sistema')
+    expect(result.notice).toMatch(/não usa microfone/i)
+    expect(media.getUserMedia).not.toHaveBeenCalled()
+  })
+
+  it('mantém o rótulo de aba quando o usuário escolhe uma aba no modo janela', async () => {
+    stubMediaDevices({
+      getDisplayMedia: async () =>
+        fakeStream([fakeTrack('video', { displaySurface: 'browser' }), fakeTrack('audio')]),
+    })
+
+    const result = await captureScreenDetailed('1080p', { mode: 'window' })
+
+    expect(result.displaySurface).toBe('browser')
+    expect(result.audioSource).toBe('tab')
+    expect(result.notice).toBeNull()
+  })
+
+  it('repete com uma configuração simples quando os hints são rejeitados', async () => {
+    const fallbackStream = fakeStream([fakeTrack('video')])
+    const media = stubMediaDevices({
+      getDisplayMedia: vi
+        .fn<(constraints?: DisplayConstraints) => Promise<MediaStream>>()
+        .mockRejectedValueOnce(new TypeError('constraints rejeitadas'))
+        .mockResolvedValueOnce(fallbackStream),
+    })
+
+    const result = await captureScreenDetailed('1080p', { mode: 'window' })
+
+    expect(result.stream).toBe(fallbackStream)
+    expect(media.getDisplayMedia).toHaveBeenCalledTimes(2)
+    expect(media.getDisplayMedia.mock.calls[1]?.[0]).toMatchObject({
+      video: true,
+      audio: true,
+      systemAudio: 'include',
+      windowAudio: 'system',
+    })
+  })
+})
+
+describe('aba isolada', () => {
+  it('entrega apenas o som da aba', async () => {
+    const audio = fakeTrack('audio')
+    stubMediaDevices({
+      getDisplayMedia: async () =>
+        fakeStream([fakeTrack('video', { displaySurface: 'browser' }), audio]),
+    })
+
+    const result = await captureScreenDetailed('1080p', { mode: 'tab' })
+
+    expect(result.audioSource).toBe('tab')
+    expect(result.displaySurface).toBe('browser')
+    expect(result.notice).toBeNull()
+    expect(result.stream.getAudioTracks()).toHaveLength(1)
+  })
+
+  it('desliga o áudio quando o usuário escolhe a tela inteira', async () => {
+    const audio = fakeTrack('audio')
+    stubMediaDevices({
+      getDisplayMedia: async () =>
+        fakeStream([fakeTrack('video', { displaySurface: 'monitor' }), audio]),
+    })
+
+    const result = await captureScreenDetailed('1080p', { mode: 'tab' })
+
+    expect(result.audioSource).toBe('none')
+    expect(result.stream.getAudioTracks()).toHaveLength(0)
+    expect(audio.stop).toHaveBeenCalledTimes(1)
+    expect(result.notice).toContain('tela inteira')
+  })
+
+  it('desliga o áudio quando o usuário escolhe uma janela', async () => {
+    const audio = fakeTrack('audio')
+    stubMediaDevices({
+      getDisplayMedia: async () =>
+        fakeStream([fakeTrack('video', { displaySurface: 'window' }), audio]),
+    })
+
+    const result = await captureScreenDetailed('1080p', { mode: 'tab' })
+
+    expect(result.audioSource).toBe('none')
+    expect(result.stream.getAudioTracks()).toHaveLength(0)
+    expect(audio.stop).toHaveBeenCalledTimes(1)
+    expect(result.notice).toContain('aba do player')
+  })
+})
+
+describe('tela inteira', () => {
   it('pede áudio, tela inteira e áudio do sistema na primeira tentativa', async () => {
     const media = stubMediaDevices({
       getDisplayMedia: async () => fakeStream([fakeTrack('video'), fakeTrack('audio')]),
@@ -131,27 +278,6 @@ describe('captureScreenDetailed — modo sistema', () => {
     })
     expect(result.audioSource).toBe('system')
     expect(result.notice).toBeNull()
-    expect(result.stream.getVideoTracks()).toHaveLength(1)
-  })
-
-  it('repete com configuração simples quando a primeira tentativa falha com TypeError', async () => {
-    const fallbackStream = fakeStream([fakeTrack('video')])
-    const media = stubMediaDevices({
-      getDisplayMedia: vi
-        .fn<(constraints?: DisplayConstraints) => Promise<MediaStream>>()
-        .mockRejectedValueOnce(new TypeError('constraints rejeitadas'))
-        .mockResolvedValueOnce(fallbackStream),
-    })
-
-    const result = await captureScreenDetailed('1080p', { mode: 'system' })
-
-    expect(result.stream).toBe(fallbackStream)
-    expect(media.getDisplayMedia).toHaveBeenCalledTimes(2)
-    expect(media.getDisplayMedia.mock.calls[1]?.[0]).toEqual({
-      video: true,
-      audio: true,
-      systemAudio: 'include',
-    })
   })
 
   it('chega à terceira tentativa, sem áudio, quando os recursos não são suportados', async () => {
@@ -172,7 +298,9 @@ describe('captureScreenDetailed — modo sistema', () => {
     expect(result.audioSource).toBe('none')
     expect(result.notice).toContain('tela inteira')
   })
+})
 
+describe('erros de captura', () => {
   it('não repete quando o usuário nega a permissão', async () => {
     const media = stubMediaDevices({
       getDisplayMedia: async () => {
@@ -202,6 +330,12 @@ describe('captureScreenDetailed — modo sistema', () => {
     expect(media.getDisplayMedia).toHaveBeenCalledTimes(1)
   })
 
+  it('não cita cabo virtual nas mensagens de erro', () => {
+    for (const name of ['OverconstrainedError', 'NotFoundError', 'NotReadableError']) {
+      expect(describeCaptureError(namedError(name))).not.toMatch(/cabo|CABLE/i)
+    }
+  })
+
   it('para todas as tracks e falha quando o stream não traz vídeo', async () => {
     const firstAudio = fakeTrack('audio')
     const secondAudio = fakeTrack('audio')
@@ -218,128 +352,8 @@ describe('captureScreenDetailed — modo sistema', () => {
   })
 })
 
-describe('modos isolados', () => {
-  it('aba com áudio entrega apenas o som da aba', async () => {
-    const audio = fakeTrack('audio')
-    stubMediaDevices({
-      getDisplayMedia: async () =>
-        fakeStream([fakeTrack('video', { displaySurface: 'browser' }), audio]),
-    })
-
-    const result = await captureScreenDetailed('1080p', { mode: 'tab' })
-
-    expect(result.audioSource).toBe('tab')
-    expect(result.displaySurface).toBe('browser')
-    expect(result.notice).toBeNull()
-    expect(result.stream.getAudioTracks()).toHaveLength(1)
-  })
-
-  it('aba nunca transmite áudio quando o usuário escolhe a tela inteira', async () => {
-    const audio = fakeTrack('audio')
-    stubMediaDevices({
-      getDisplayMedia: async () =>
-        fakeStream([fakeTrack('video', { displaySurface: 'monitor' }), audio]),
-    })
-
-    const result = await captureScreenDetailed('1080p', { mode: 'tab' })
-
-    expect(result.audioSource).toBe('none')
-    expect(result.stream.getAudioTracks()).toHaveLength(0)
-    expect(audio.stop).toHaveBeenCalledTimes(1)
-    expect(result.notice).toContain('tela inteira')
-  })
-
-  it('janela descarta qualquer áudio que o navegador entregar por engano', async () => {
-    const audio = fakeTrack('audio')
-    stubMediaDevices({
-      getDisplayMedia: async () =>
-        fakeStream([fakeTrack('video', { displaySurface: 'window' }), audio]),
-    })
-
-    const result = await captureScreenDetailed('1080p', { mode: 'window' })
-
-    expect(result.audioSource).toBe('none')
-    expect(result.stream.getAudioTracks()).toHaveLength(0)
-    expect(audio.stop).toHaveBeenCalledTimes(1)
-    expect(result.notice).toContain('cabo')
-  })
-})
-
-describe('cabo virtual', () => {
-  it('exige o dispositivo antes de abrir o seletor de tela', async () => {
-    const media = stubMediaDevices()
-
-    const error = await expectCaptureError('1080p', { mode: 'cable' })
-
-    expect(error.kind).toBe('device')
-    expect(media.getDisplayMedia).not.toHaveBeenCalled()
-    expect(media.getUserMedia).not.toHaveBeenCalled()
-  })
-
-  it('captura a janela só com vídeo e anexa o cabo escolhido', async () => {
-    const cableTrack = fakeTrack('audio')
-    const videoTrack = fakeTrack('video', { displaySurface: 'window' })
-    const media = stubMediaDevices({
-      getDisplayMedia: async () => fakeStream([videoTrack]),
-      getUserMedia: async () => fakeStream([cableTrack]),
-    })
-
-    const result = await captureScreenDetailed('1080p', {
-      mode: 'cable',
-      audioDeviceId: 'cable-device',
-    })
-
-    const attempt = media.getDisplayMedia.mock.calls[0]?.[0] as DisplayConstraints
-    expect(attempt.audio).toBe(false)
-    expect(attempt.systemAudio).toBeUndefined()
-    expect(media.getUserMedia).toHaveBeenCalledTimes(1)
-    const audioConstraints = media.getUserMedia.mock.calls[0]?.[0] as MediaStreamConstraints
-    expect(audioConstraints.video).toBe(false)
-    expect(audioConstraints.audio).toMatchObject({
-      deviceId: { exact: 'cable-device' },
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    })
-    expect(result.audioSource).toBe('cable')
-    expect(result.notice).toBeNull()
-    expect(result.stream.getAudioTracks()).toEqual([cableTrack])
-  })
-
-  it('fecha a captura de vídeo quando o cabo não abre', async () => {
-    const videoTrack = fakeTrack('video', { displaySurface: 'window' })
-    stubMediaDevices({
-      getDisplayMedia: async () => fakeStream([videoTrack]),
-      getUserMedia: async () => {
-        throw namedError('NotReadableError')
-      },
-    })
-
-    const error = await expectCaptureError('1080p', {
-      mode: 'cable',
-      audioDeviceId: 'cable-device',
-    })
-
-    expect(error.kind).toBe('device')
-    expect(videoTrack.stop).toHaveBeenCalledTimes(1)
-  })
-
-  it('janela sem cabo não abre microfone nem pede áudio do sistema', async () => {
-    const media = stubMediaDevices({
-      getDisplayMedia: async () => fakeStream([fakeTrack('video', { displaySurface: 'window' })]),
-    })
-
-    await captureScreenDetailed('1080p', { mode: 'window' })
-
-    expect(media.getUserMedia).not.toHaveBeenCalled()
-    const attempt = media.getDisplayMedia.mock.calls[0]?.[0] as DisplayConstraints
-    expect(attempt.audio).toBe(false)
-    expect(attempt.systemAudio).toBeUndefined()
-  })
-})
-
 describe('buildDisplayMediaAttempts', () => {
-  it('modo sistema monta três tentativas, terminando em vídeo sem áudio', () => {
+  it('modo tela inteira monta três tentativas, terminando em vídeo sem áudio', () => {
     const attempts = buildDisplayMediaAttempts(preset, 'system')
 
     expect(attempts).toHaveLength(3)
@@ -379,19 +393,26 @@ describe('buildDisplayMediaAttempts', () => {
     }
   })
 
-  it('janela e cabo pedem somente vídeo', () => {
-    for (const mode of ['window', 'cable'] as const) {
-      const attempts = buildDisplayMediaAttempts(preset, mode)
-      expect(attempts).toHaveLength(3)
-      expect(attempts[0]).toMatchObject({
-        audio: false,
-        video: { displaySurface: 'window' },
-      })
-      for (const attempt of attempts) {
-        expect(attempt.audio).toBe(false)
-        expect(attempt.systemAudio).toBeUndefined()
-        expect(attempt.windowAudio).toBeUndefined()
-      }
+  it('modo janela pede áudio do PC e cai para vídeo sem áudio', () => {
+    const attempts = buildDisplayMediaAttempts(preset, 'window')
+
+    expect(attempts).toHaveLength(4)
+    expect(attempts[0]).toMatchObject({
+      audio: true,
+      systemAudio: 'include',
+      windowAudio: 'system',
+      video: { displaySurface: 'window' },
+    })
+    expect(attempts[1]).toMatchObject({
+      audio: true,
+      systemAudio: 'include',
+      windowAudio: 'system',
+    })
+    expect(attempts[2]).toMatchObject({ audio: true, systemAudio: 'include' })
+    expect(attempts[3]).toEqual({ video: true, audio: false })
+    for (const attempt of attempts) {
+      // A BCD só aceita exclude/system em windowAudio; 'window' não é suportado.
+      expect(attempt.windowAudio).not.toBe('window')
     }
   })
 })
@@ -402,64 +423,16 @@ describe('áudio da captura', () => {
     expect(hasAudioTrack(fakeStream([fakeTrack('video'), fakeTrack('audio')]))).toBe(true)
   })
 
-  it('explica cada modo sem citar navegador específico', () => {
+  it('explica cada modo sem citar cabo, microfone como fonte ou navegador específico', () => {
     const silent = fakeStream([fakeTrack('video')])
     expect(audioCaptureHint(fakeStream([fakeTrack('video'), fakeTrack('audio')]), 'system')).toBeNull()
 
-    expect(audioCaptureHint(silent, 'window')).toContain('cabo')
-    expect(audioCaptureHint(silent, 'cable')).toContain('CABLE Output')
+    expect(audioCaptureHint(silent, 'window')).toContain('áudio do sistema')
     expect(audioCaptureHint(silent, 'tab')).toContain('Compartilhar áudio da aba')
     expect(audioCaptureHint(silent, 'system')).toContain('tela inteira')
-    for (const mode of ['window', 'cable', 'tab', 'system'] as const) {
-      expect(audioCaptureHint(silent, mode)).not.toMatch(/Chrome|Edge|Brave|Opera|Firefox|Safari/)
+    for (const mode of ['window', 'tab', 'system'] as const) {
+      expect(audioCaptureHint(silent, mode)).not.toMatch(/cabo|CABLE|Chrome|Edge|Brave|Opera|Firefox|Safari/i)
     }
-  })
-})
-
-describe('listAudioInputs', () => {
-  it('preserva labels vazios e coloca cabos virtuais primeiro', async () => {
-    stubMediaDevices({
-      enumerateDevices: async () =>
-        [
-          { kind: 'audioinput', deviceId: 'mic', label: 'Microfone (Realtek)', groupId: '' },
-          {
-            kind: 'audioinput',
-            deviceId: 'cable',
-            label: 'CABLE Output (VB-Audio Virtual Cable)',
-            groupId: '',
-          },
-          { kind: 'audioinput', deviceId: 'hidden', label: '', groupId: '' },
-          { kind: 'videoinput', deviceId: 'cam', label: 'Câmera', groupId: '' },
-          { kind: 'audiooutput', deviceId: 'speaker', label: 'Alto-falantes', groupId: '' },
-        ] as MediaDeviceInfo[],
-    })
-
-    const inputs = await listAudioInputs()
-
-    expect(inputs).toHaveLength(3)
-    expect(inputs[0]).toMatchObject({ deviceId: 'cable', isCable: true })
-    expect(inputs[1]).toMatchObject({ deviceId: 'mic', isCable: false })
-    expect(inputs[2]).toMatchObject({ deviceId: 'hidden', label: '', isCable: false })
-  })
-
-  it('reconhece os cabos virtuais mais comuns', () => {
-    expect(isVirtualCableLabel('CABLE Output (VB-Audio Virtual Cable)')).toBe(true)
-    expect(isVirtualCableLabel('VoiceMeeter Input (VB-Audio VoiceMeeter VAIO)')).toBe(true)
-    expect(isVirtualCableLabel('BlackHole 2ch')).toBe(true)
-    expect(isVirtualCableLabel('Stereo Mix (Realtek)')).toBe(true)
-    expect(isVirtualCableLabel('Microfone (Realtek)')).toBe(false)
-  })
-
-  it('abre e fecha o microfone só para liberar os nomes', async () => {
-    const track = fakeTrack('audio')
-    const media = stubMediaDevices({
-      getUserMedia: async () => fakeStream([track]),
-    })
-
-    await requestAudioDeviceAccess()
-
-    expect(media.getUserMedia).toHaveBeenCalledTimes(1)
-    expect(track.stop).toHaveBeenCalledTimes(1)
   })
 })
 
