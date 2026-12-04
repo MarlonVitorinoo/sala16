@@ -1,6 +1,7 @@
 import { QUALITY_PRESETS } from '../config'
 import type { Quality } from '../types'
 import { captureNativeScreen, nativeShareSupported, releaseNativeShare } from './nativeShare'
+import { installProcessAudio, releaseProcessAudio } from './processAudio'
 
 /**
  * Display-capture options that browsers understand but the DOM lib does not
@@ -209,7 +210,7 @@ export async function captureScreen(quality: Quality): Promise<MediaStream> {
   for (const attempt of buildDisplayMediaAttempts(preset)) {
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia(attempt)
-      return await finalizeCapture(stream, preset)
+      return await installProcessAudio(await finalizeCapture(stream, preset))
     } catch (error) {
       // A stream without video is a final outcome, not a compatibility issue.
       if (error instanceof CaptureError) throw error
@@ -251,6 +252,7 @@ export function stopStream(stream: MediaStream | null) {
   // Native shares need their socket, hidden canvas and Android service stopped
   // in addition to the MediaStream tracks.
   releaseNativeShare(stream)
+  releaseProcessAudio(stream)
   for (const track of stream.getTracks()) {
     try {
       track.stop()
