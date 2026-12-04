@@ -123,6 +123,22 @@ function shouldRetryCapture(error: unknown): boolean {
   return name === 'TypeError' || name === 'NotSupportedError' || name === 'OverconstrainedError'
 }
 
+/** Raw cause for the internal-error text and the desktop diagnostics channel. */
+function rawCause(error: unknown): string {
+  const name = errorName(error) ?? typeof error
+  const message = error instanceof Error ? error.message : String(error)
+  return `${name}: ${message}`.slice(0, 140)
+}
+
+function reportCaptureError(error: unknown): void {
+  const kind = error instanceof CaptureError ? error.kind : captureErrorKind(error)
+  if (kind === 'unknown') console.error('[sala16] captura de tela falhou:', error)
+  const bridge = (
+    globalThis as { __sala16DiagBridge?: { captureError?: (text: string) => void } }
+  ).__sala16DiagBridge
+  bridge?.captureError?.(rawCause(error))
+}
+
 export function describeCaptureError(error: unknown): string {
   if (error instanceof CaptureError) return error.message
   switch (errorName(error)) {
@@ -143,7 +159,7 @@ export function describeCaptureError(error: unknown): string {
     case 'NotReadableError':
       return 'O Windows bloqueou a captura da tela ou do áudio. Feche o app que estiver usando a tela e tente de novo.'
     default:
-      return 'Não foi possível iniciar a captura de tela. Tente de novo.'
+      return `Falha interna na captura (${rawCause(error)})`
   }
 }
 
@@ -378,7 +394,7 @@ async function relaxAudioProcessing(stream: MediaStream) {
   }
 }
 
-export async function captureScreenDetailed(
+async function startCaptureDetailed(
   quality: Quality,
   options: CaptureOptions = { mode: 'system' },
 ): Promise<CaptureResult> {
@@ -431,6 +447,18 @@ export async function captureScreenDetailed(
     throw new CaptureError('unknown', 'Não foi possível iniciar a captura de tela. Tente de novo.')
   }
   throw captureErrorFrom(failure.error)
+}
+
+export async function captureScreenDetailed(
+  quality: Quality,
+  options: CaptureOptions = { mode: 'system' },
+): Promise<CaptureResult> {
+  try {
+    return await startCaptureDetailed(quality, options)
+  } catch (error) {
+    reportCaptureError(error)
+    throw error
+  }
 }
 
 /**
