@@ -284,7 +284,7 @@ describe('native Android screen share adapter', () => {
         height: { ideal: 720 },
         frameRate: { ideal: 60, max: 60 },
       },
-      audio: true,
+      audio: { restrictOwnAudio: true },
       systemAudio: 'include',
       windowAudio: 'system',
     })

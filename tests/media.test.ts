@@ -14,7 +14,7 @@ import type { Quality } from '../src/types'
 
 type DisplayConstraints = {
   video?: boolean | (MediaTrackConstraints & { displaySurface?: string })
-  audio?: boolean | MediaTrackConstraints
+  audio?: boolean | (MediaTrackConstraints & { restrictOwnAudio?: boolean })
   systemAudio?: 'include' | 'exclude'
   windowAudio?: 'exclude' | 'window' | 'system'
   selfBrowserSurface?: 'include' | 'exclude'
@@ -145,7 +145,7 @@ describe('janela do app com áudio nativo', () => {
 
     expect(media.getDisplayMedia).toHaveBeenCalledTimes(1)
     const attempt = media.getDisplayMedia.mock.calls[0]?.[0] as DisplayConstraints
-    expect(attempt.audio).toBe(true)
+    expect(attempt.audio).toEqual({ restrictOwnAudio: true })
     expect(attempt.systemAudio).toBe('include')
     expect(attempt.windowAudio).toBe('system')
     expect(attempt.video).toMatchObject({
@@ -203,7 +203,7 @@ describe('janela do app com áudio nativo', () => {
     expect(media.getDisplayMedia).toHaveBeenCalledTimes(2)
     expect(media.getDisplayMedia.mock.calls[1]?.[0]).toMatchObject({
       video: true,
-      audio: true,
+      audio: { restrictOwnAudio: true },
       systemAudio: 'include',
       windowAudio: 'system',
     })
@@ -267,7 +267,7 @@ describe('tela inteira', () => {
 
     expect(media.getDisplayMedia).toHaveBeenCalledTimes(1)
     const attempt = media.getDisplayMedia.mock.calls[0]?.[0] as DisplayConstraints
-    expect(attempt.audio).toBe(true)
+    expect(attempt.audio).toEqual({ restrictOwnAudio: true })
     expect(attempt.systemAudio).toBe('include')
     expect(attempt.windowAudio).toBe('system')
     expect(attempt.video).toMatchObject({
@@ -358,12 +358,16 @@ describe('buildDisplayMediaAttempts', () => {
 
     expect(attempts).toHaveLength(3)
     expect(attempts[0]).toMatchObject({
-      audio: true,
+      audio: { restrictOwnAudio: true },
       systemAudio: 'include',
       windowAudio: 'system',
       video: { displaySurface: 'monitor' },
     })
-    expect(attempts[1]).toEqual({ video: true, audio: true, systemAudio: 'include' })
+    expect(attempts[1]).toEqual({
+      video: true,
+      audio: { restrictOwnAudio: true },
+      systemAudio: 'include',
+    })
     expect(attempts[2]).toEqual({ video: true, audio: false })
   })
 
@@ -398,17 +402,20 @@ describe('buildDisplayMediaAttempts', () => {
 
     expect(attempts).toHaveLength(4)
     expect(attempts[0]).toMatchObject({
-      audio: true,
+      audio: { restrictOwnAudio: true },
       systemAudio: 'include',
       windowAudio: 'system',
       video: { displaySurface: 'window' },
     })
     expect(attempts[1]).toMatchObject({
-      audio: true,
+      audio: { restrictOwnAudio: true },
       systemAudio: 'include',
       windowAudio: 'system',
     })
-    expect(attempts[2]).toMatchObject({ audio: true, systemAudio: 'include' })
+    expect(attempts[2]).toMatchObject({
+      audio: { restrictOwnAudio: true },
+      systemAudio: 'include',
+    })
     expect(attempts[3]).toEqual({ video: true, audio: false })
     for (const attempt of attempts) {
       // A BCD só aceita exclude/system em windowAudio; 'window' não é suportado.

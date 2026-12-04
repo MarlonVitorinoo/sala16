@@ -127,7 +127,7 @@ export function Cinema({ session, onLeave }: Props) {
   const [audioWarning, setAudioWarning] = useState<string | null>(null)
   const [fatal, setFatal] = useState<{ title: string; message: string } | null>(null)
   const [hostLeft, setHostLeft] = useState(false)
-  const [captureMode, setCaptureMode] = useState<CaptureMode>('window')
+  const [captureMode, setCaptureMode] = useState<CaptureMode>('tab')
   const [audioFallback, setAudioFallback] = useState<CaptureMode | null>(null)
 
   /**
@@ -1096,29 +1096,17 @@ export function Cinema({ session, onLeave }: Props) {
             ) : (
               <>
                 <p className="share-intro">
-                  Escolha o que transmitir. O navegador captura o som nativo do PC ou da aba:
-                  sem instalar nada e sem abrir microfone.
+                  Para som só do conteúdo, use <b>Aba</b>: transmite apenas o áudio daquela
+                  aba, sem o resto do PC e sem eco. Tudo pelo navegador, sem instalar nada e
+                  sem abrir microfone.
                 </p>
                 <p className="share-compat tiny muted">
-                  Chrome, Edge, Opera GX e Brave. No Windows o som do PC é nativo; se a janela
-                  vier sem áudio, use <b>Tela inteira</b>. Em macOS/Linux, ou se o navegador
-                  bloquear o som do PC, use <b>Aba</b>.
+                  Chrome, Edge, Opera GX e Brave. Apps fora do navegador não têm áudio isolado
+                  na web: em <b>App ou janela</b> o som vem do PC inteiro. Se a janela vier sem
+                  áudio, tente <b>Tela inteira</b>.
                 </p>
 
                 <div className="share-modes" role="radiogroup" aria-label="Modo de captura">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={captureMode === 'window'}
-                    className={`share-mode ${captureMode === 'window' ? 'is-active' : ''}`}
-                    onClick={() => setCaptureMode('window')}
-                  >
-                    <span className="share-mode-top">
-                      <strong>App ou janela</strong>
-                      <span className="share-mode-tag">recomendado</span>
-                    </span>
-                    <span>Vídeo do app + som do PC.</span>
-                  </button>
                   <button
                     type="button"
                     role="radio"
@@ -1128,9 +1116,22 @@ export function Cinema({ session, onLeave }: Props) {
                   >
                     <span className="share-mode-top">
                       <strong>Aba do navegador</strong>
-                      <span className="share-mode-tag share-mode-tag--easy">isolado</span>
+                      <span className="share-mode-tag share-mode-tag--easy">recomendado</span>
                     </span>
-                    <span>Só o som daquela aba.</span>
+                    <span>Só o som daquela aba, sem eco.</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={captureMode === 'window'}
+                    className={`share-mode ${captureMode === 'window' ? 'is-active' : ''}`}
+                    onClick={() => setCaptureMode('window')}
+                  >
+                    <span className="share-mode-top">
+                      <strong>App ou janela</strong>
+                      <span className="share-mode-tag">som do PC</span>
+                    </span>
+                    <span>Vídeo do app + áudio do PC inteiro.</span>
                   </button>
                   <button
                     type="button"
@@ -1152,20 +1153,22 @@ export function Cinema({ session, onLeave }: Props) {
                     <strong>Áudio isolado da aba</strong>
                     <p>
                       No seletor do navegador, escolha a aba e marque{' '}
-                      <b>Compartilhar áudio da aba</b>. Funciona para YouTube, Twitch, players e
-                      jogos que rodam no navegador. Nenhum outro som do PC entra.
+                      <b>Compartilhar áudio da aba</b>. Só o som desse player entra:
+                      notificações, outros apps e a voz da sala ficam fora. Funciona para
+                      YouTube, Twitch, players e jogos que rodam no navegador.
                     </p>
                   </div>
                 )}
 
                 {captureMode === 'window' && (
                   <div className="share-panel">
-                    <strong>Janela do jogo ou aplicativo</strong>
+                    <strong>App ou janela: som do PC inteiro</strong>
                     <p>
-                      No seletor do navegador, escolha a janela do app e marque{' '}
-                      <b>Compartilhar áudio do sistema</b>. O áudio vem do PC, porque o navegador
-                      não isola um aplicativo fora dele sem instalar nada. Para isolar, use{' '}
-                      <b>Aba do navegador</b>.
+                      No seletor, escolha a janela do app e marque{' '}
+                      <b>Compartilhar áudio do sistema</b>. O navegador não isola o áudio de um
+                      app nativo sem instalar nada: ele captura o mix do PC. O áudio da própria
+                      sala é excluído da captura para não gerar eco. Para som isolado, abra o
+                      conteúdo em uma aba e use <b>Aba do navegador</b>.
                     </p>
                   </div>
                 )}
@@ -1209,8 +1212,9 @@ export function Cinema({ session, onLeave }: Props) {
             ) : (
               <div className="share-summary tiny muted">
                 <p>
-                  <b>App ou janela</b> e <b>Tela inteira</b> transmitem o som do PC; <b>Aba</b>{' '}
-                  transmite só o som da aba. Quem assiste não instala nada.
+                  <b>Aba</b> transmite só o som da aba (isolado, sem eco). <b>App ou janela</b>{' '}
+                  e <b>Tela inteira</b> transmitem o som do PC inteiro. Quem assiste não instala
+                  nada.
                 </p>
                 <p>
                   Quando mais de uma pessoa transmite, aparecem as abas Sala 1, Sala 2… até 12.

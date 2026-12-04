@@ -1893,6 +1893,10 @@ img {
   font-size: 16px;
   line-height: 1.35;
 }
+.share-intro b {
+  color: var(--cream);
+  font-weight: 400;
+}
 .share-compat {
   margin: -6px 0 12px;
   line-height: 1.35;
@@ -1936,7 +1940,8 @@ img {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
+  flex-wrap: wrap;
 }
 .share-mode-top strong {
   color: var(--gold);

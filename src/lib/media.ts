@@ -36,7 +36,8 @@ export type CaptureResult = {
  * declare yet. Unknown members are ignored by browsers that do not support
  * them, so it is safe to always send them.
  */
-export type ScreenCaptureOptions = DisplayMediaStreamOptions & {
+export type ScreenCaptureOptions = Omit<DisplayMediaStreamOptions, 'audio'> & {
+  audio?: boolean | (MediaTrackConstraints & { restrictOwnAudio?: boolean })
   systemAudio?: 'include' | 'exclude'
   windowAudio?: 'exclude' | 'window' | 'system'
   selfBrowserSurface?: 'include' | 'exclude'
@@ -162,7 +163,7 @@ export function audioCaptureHint(
   if (hasAudioTrack(stream)) return null
   switch (mode) {
     case 'window':
-      return 'A janela foi compartilhada só com vídeo. Compartilhe de novo e marque “Compartilhar áudio do sistema” no seletor do navegador. O site não usa microfone.'
+      return 'A janela foi compartilhada só com vídeo. Se o conteúdo estiver em uma aba, pare e use o modo Aba. Para um app, compartilhe de novo e marque “Compartilhar áudio do sistema”. O site não usa microfone.'
     case 'tab':
       return 'A aba foi compartilhada sem áudio. Pare e compartilhe de novo marcando “Compartilhar áudio da aba” no seletor do navegador.'
     case 'system':
@@ -191,13 +192,13 @@ export function buildDisplayMediaAttempts(
           displaySurface: 'monitor',
           ...video,
         },
-        audio: true,
+        audio: { restrictOwnAudio: true },
         systemAudio: 'include',
         windowAudio: 'system',
       },
       {
         video: true,
-        audio: true,
+        audio: { restrictOwnAudio: true },
         systemAudio: 'include',
       },
       {
@@ -239,13 +240,15 @@ export function buildDisplayMediaAttempts(
   // Window mode uses the computer's playback mix, captured by getDisplayMedia
   // itself. No getUserMedia and no microphone. Chrome supports system audio
   // with a window (windowAudio: 'system'); the picker asks the user to confirm.
+  // restrictOwnAudio keeps the site's own voice/audio out of the capture to
+  // avoid feeding remote voices back into the room (echo).
   return [
     {
       video: {
         displaySurface: 'window',
         ...video,
       },
-      audio: true,
+      audio: { restrictOwnAudio: true },
       systemAudio: 'include',
       windowAudio: 'system',
       selfBrowserSurface: 'exclude',
@@ -253,7 +256,7 @@ export function buildDisplayMediaAttempts(
     },
     {
       video: true,
-      audio: true,
+      audio: { restrictOwnAudio: true },
       systemAudio: 'include',
       windowAudio: 'system',
       selfBrowserSurface: 'exclude',
@@ -261,7 +264,7 @@ export function buildDisplayMediaAttempts(
     },
     {
       video: true,
-      audio: true,
+      audio: { restrictOwnAudio: true },
       systemAudio: 'include',
     },
     {
