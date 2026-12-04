@@ -68,13 +68,13 @@ function hashDrift(id: string): number {
 function audioSourceLabel(source?: ShareAudioSource): string {
   switch (source) {
     case 'window':
-      return 'áudio da janela'
+      return 'áudio do PC'
     case 'tab':
       return 'áudio da aba'
     case 'cable':
       return 'áudio do app'
     case 'system':
-      return 'áudio do sistema'
+      return 'áudio do PC'
     default:
       return 'sem áudio'
   }
@@ -1101,9 +1101,9 @@ export function Cinema({ session, onLeave }: Props) {
                   sem abrir microfone.
                 </p>
                 <p className="share-compat tiny muted">
-                  Chrome, Edge, Opera GX e Brave. Apps fora do navegador não têm áudio isolado
-                  na web: em <b>App ou janela</b> o som vem do PC inteiro. Se a janela vier sem
-                  áudio, tente <b>Tela inteira</b>.
+                  Chrome, Edge, Opera GX e Brave. No Windows, <b>App ou janela</b> captura o som
+                  do PC inteiro. No macOS/Linux, só <b>Aba</b> tem áudio. Se a janela vier sem
+                  som, tente <b>Tela inteira</b>.
                 </p>
 
                 <div className="share-modes" role="radiogroup" aria-label="Modo de captura">
@@ -1166,9 +1166,9 @@ export function Cinema({ session, onLeave }: Props) {
                     <p>
                       No seletor, escolha a janela do app e marque{' '}
                       <b>Compartilhar áudio do sistema</b>. O navegador não isola o áudio de um
-                      app nativo sem instalar nada: ele captura o mix do PC. O áudio da própria
-                      sala é excluído da captura para não gerar eco. Para som isolado, abra o
-                      conteúdo em uma aba e use <b>Aba do navegador</b>.
+                      app nativo sem instalar nada: ele captura o mix do PC. O site pede ao
+                      navegador para excluir o áudio da própria sala e evitar eco. Para som
+                      isolado, abra o conteúdo em uma aba e use <b>Aba do navegador</b>.
                     </p>
                   </div>
                 )}
