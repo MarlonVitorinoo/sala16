@@ -1,4 +1,5 @@
 import { CinemaScene } from './CinemaScene'
+import { DownloadSection } from './DownloadSection'
 import {
   ChristmasFlakes,
   ChristmasGround,
@@ -265,6 +266,8 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
             </div>
           </div>
         </section>
+
+        <DownloadSection />
       </main>
 
       <footer className="site-footer">
