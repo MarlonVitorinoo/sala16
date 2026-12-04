@@ -100,7 +100,7 @@ export function DownloadSection() {
           </div>
           <h3 className="dl-name">APK</h3>
           <p className="dl-benefit">Leva a transmissão no bolso, sem precisar de PC.</p>
-          <p className="dl-meta">Android 8+ · ≈ 9 MB · transmite a tela do celular</p>
+          <p className="dl-meta">Android 10+ · ≈ 10 MB · transmite a tela do celular</p>
           <a className="pbtn pbtn--teal pbtn--wide dl-cta" href={DOWNLOADS.apk}>
             BAIXAR APK
           </a>
