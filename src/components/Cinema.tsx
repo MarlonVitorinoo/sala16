@@ -69,8 +69,6 @@ export function Cinema({ session, onLeave }: Props) {
     return next
   }, [profilesSnapshot, session])
 
-  const selfProfile = allProfiles[session.self.userId] ?? session.currentProfile
-
   const [viewMode, setViewMode] = useState<ViewMode>('sala')
   const [fullscreen, setFullscreen] = useState(false)
   const [selectedShareId, setSelectedShareId] = useState<string | null>(null)
@@ -1125,9 +1123,6 @@ export function Cinema({ session, onLeave }: Props) {
         <div ref={focusRef} className="focus-portal">
           <FocusView
             stream={screenStream}
-            avatar={selfProfile.avatar}
-            name={selfProfile.name}
-            isHost={session.isHost}
             shares={sharesOrdered.map((share) => ({
               userId: share.userId,
               name: allProfiles[share.userId]?.name ?? 'Alguém',

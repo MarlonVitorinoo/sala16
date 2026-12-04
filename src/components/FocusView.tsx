@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AvatarPortrait } from './AvatarPreview'
 import { VoiceButton } from './VoiceControls'
-import type { AvatarConfig } from '../types'
 
 type FocusShare = {
   userId: string
@@ -11,9 +9,6 @@ type FocusShare = {
 
 type Props = {
   stream: MediaStream
-  avatar: AvatarConfig
-  name: string
-  isHost: boolean
   shares: FocusShare[]
   selectedId: string
   onSelectShare: (userId: string) => void
@@ -34,9 +29,6 @@ type Props = {
 
 export function FocusView({
   stream,
-  avatar,
-  name,
-  isHost,
   shares,
   selectedId,
   onSelectShare,
@@ -246,13 +238,6 @@ export function FocusView({
         <button type="button" className="activate-sound" onClick={activateSound}>
           ▶ Ativar som
         </button>
-      )}
-
-      {!fullscreen && (
-        <div className="focus-seat" aria-hidden="true">
-          <AvatarPortrait avatar={avatar} isHost={isHost} />
-          <span className="focus-name">{name}</span>
-        </div>
       )}
 
       <footer className="focus-bottom">

@@ -1854,30 +1854,10 @@ img {
   background: linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent);
   transition: opacity 220ms ease;
 }
-.focus-seat {
-  position: absolute;
-  left: 50%;
-  bottom: 26px;
-  z-index: 2;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: none;
-  filter: drop-shadow(0 4px 0 #000);
-}
 .avatar-portrait {
   width: 150px;
   height: auto;
   image-rendering: pixelated;
-}
-.focus-name {
-  margin-top: -5px;
-  padding: 1px 8px;
-  border: 1px solid var(--gold-dark);
-  background: rgba(11, 7, 20, 0.85);
-  color: var(--gold);
-  font-size: 14px;
 }
 .controls-off .focus-top,
 .controls-off .focus-bottom {
@@ -1899,7 +1879,6 @@ img {
   cursor: pointer;
   box-shadow: 5px 5px 0 #000;
 }
-.is-fullscreen .focus-seat,
 .is-fullscreen .focus-bottom {
   display: none;
 }
@@ -2180,9 +2159,6 @@ img {
   }
   .focus-bottom {
     display: none;
-  }
-  .focus-seat {
-    bottom: 12px;
   }
   .avatar-portrait {
     width: 110px;
