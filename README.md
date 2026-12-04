@@ -32,12 +32,13 @@ Cinema privado no navegador: qualquer pessoa da sala pode compartilhar a própri
 
 Baixe o APK mais recente na aba **[Releases](https://github.com/MarlonVitorinoo/sala16/releases/latest)**.
 
-- Versão atual: **1.4** (release assinado)
+- Versão atual: **1.6** (release assinado)
 - Requisitos: **Android 10+** (testado no Moto G15 / Android 15)
-- SHA-256: `D0F8C55D6C0249C54D9779861FF173F5F90D5CB987502496B97BF2305697E820`
+- SHA-256: `B54AD3E20D89A05BED3FA5E952F98ECDD27329E39C64DCC6F0D8CAA0D24C2F05`
+- A 1.6 embute o site atual (chat de voz) e mantém a transmissão viva quando o app vai para segundo plano.
 
 ### Instalação
-1. Baixe o `Sala16-1.4.apk` na release.
+1. Baixe o `Sala16-1.6.apk` na release.
 2. Permita instalar de fontes desconhecidas para o navegador/app de arquivos.
 3. O Android/Google Play Protect pode avisar que o app não é verificado porque o APK não vem da Play Store. Toque em **Instalar mesmo assim** e, se aparecer, em **Manter app**.
 4. Abra o Sala 16, entre na sala e inicie a transmissão. Aceite a captura de tela e a isenção de bateria.
@@ -131,7 +132,7 @@ Também é possível usar credenciais fixas de outro provedor em `VITE_TURN_ICE_
 - O host precisa ficar com a aba aberta e conectada. Se ele sair, a sessão termina.
 - Até 12 pessoas, uma por assento. Com várias transmissões ao mesmo tempo, o upload de cada sharer e a malha P2P pesam.
 - Conteúdo com DRM (Netflix, Disney+, etc.) pode aparecer preto: o navegador bloqueia a captura.
-- Não há gravação nem chat de voz; para voz, o Discord continua funcionando.
+- Não há gravação das transmissões. O chat de voz usa o microfone do navegador (no app Android, o microfone é pedido na primeira vez).
 - Safari e navegadores móveis têm suporte limitado a compartilhamento de tela.
 
 ## Licença
