@@ -89,6 +89,22 @@ function shouldRetryCapture(error: unknown): boolean {
   return name === 'TypeError' || name === 'NotSupportedError' || name === 'OverconstrainedError'
 }
 
+/** Raw cause for the internal-error text and the desktop diagnostics channel. */
+function rawCause(error: unknown): string {
+  const name = errorName(error) ?? typeof error
+  const message = error instanceof Error ? error.message : String(error)
+  return `${name}: ${message}`.slice(0, 140)
+}
+
+function reportCaptureError(error: unknown): void {
+  const kind = error instanceof CaptureError ? error.kind : captureErrorKind(error)
+  if (kind === 'unknown') console.error('[sala16] captura de tela falhou:', error)
+  const bridge = (
+    globalThis as { __sala16DiagBridge?: { captureError?: (text: string) => void } }
+  ).__sala16DiagBridge
+  bridge?.captureError?.(rawCause(error))
+}
+
 export function describeCaptureError(error: unknown): string {
   if (error instanceof CaptureError) return error.message
   switch (errorName(error)) {
@@ -107,7 +123,7 @@ export function describeCaptureError(error: unknown): string {
     case 'SecurityError':
       return 'A captura de tela exige HTTPS (ou localhost).'
     default:
-      return 'Não foi possível iniciar a captura de tela. Tente de novo.'
+      return `Falha interna na captura (${rawCause(error)})`
   }
 }
 
@@ -192,7 +208,7 @@ async function finalizeCapture(stream: MediaStream, preset: DisplayPreset): Prom
   return stream
 }
 
-export async function captureScreen(quality: Quality): Promise<MediaStream> {
+async function startCapture(quality: Quality): Promise<MediaStream> {
   // The Android shell injects a bridge before the page loads. On a normal
   // browser this branch is never taken and getDisplayMedia below is unchanged.
   if (nativeShareSupported()) return captureNativeScreen(quality)
@@ -223,6 +239,15 @@ export async function captureScreen(quality: Quality): Promise<MediaStream> {
     throw new CaptureError('unknown', 'Não foi possível iniciar a captura de tela. Tente de novo.')
   }
   throw captureErrorFrom(failure.error)
+}
+
+export async function captureScreen(quality: Quality): Promise<MediaStream> {
+  try {
+    return await startCapture(quality)
+  } catch (error) {
+    reportCaptureError(error)
+    throw error
+  }
 }
 
 export type CaptureInfo = {

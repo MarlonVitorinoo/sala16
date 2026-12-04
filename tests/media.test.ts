@@ -186,6 +186,15 @@ describe('captureScreen', () => {
   })
 })
 
+describe('describeCaptureError', () => {
+  it('expõe a causa crua, truncada, quando o erro é desconhecido', () => {
+    const message = describeCaptureError(namedError('WeirdError', 'x'.repeat(400)))
+
+    expect(message.startsWith('Falha interna na captura (WeirdError: xxx')).toBe(true)
+    expect(message.length).toBeLessThanOrEqual('Falha interna na captura ()'.length + 140)
+  })
+})
+
 describe('buildDisplayMediaAttempts', () => {
   it('monta três tentativas, terminando em vídeo sem áudio', () => {
     const attempts = buildDisplayMediaAttempts(preset)
