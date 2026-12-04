@@ -376,11 +376,40 @@ export async function captureNativeScreen(
     throw new Error('Este WebView não consegue transmitir a tela do celular.')
   }
 
-  const captureStream = capture.call(canvas, ready.fps)
-  const videoTrack = captureStream.getVideoTracks()[0]
+  // frameRate=0 switches the canvas to manual capture. In manual mode the
+  // track only produces a frame when requestFrame() is called, which keeps
+  // working when the WebView is hidden/backgrounded and the compositor
+  // throttles automatic canvas capture. Fall back to automatic capture only
+  // if this WebView does not implement requestFrame().
+  let captureStream = capture.call(canvas, 0)
+  let videoTrack = captureStream.getVideoTracks()[0] as
+    | (MediaStreamTrack & { requestFrame?: () => void })
+    | undefined
+  const manualFrames = typeof videoTrack?.requestFrame === 'function'
+  if (videoTrack && !manualFrames) {
+    for (const track of captureStream.getTracks()) {
+      try {
+        track.stop()
+      } catch {
+        // ignore
+      }
+    }
+    captureStream = capture.call(canvas, ready.fps)
+    videoTrack = captureStream.getVideoTracks()[0] as
+      | (MediaStreamTrack & { requestFrame?: () => void })
+      | undefined
+  }
   if (!videoTrack) {
     cleanup(false)
     throw new Error('O celular não forneceu uma faixa de vídeo.')
+  }
+  const requestFrame = () => {
+    if (!manualFrames) return
+    try {
+      videoTrack?.requestFrame?.()
+    } catch {
+      // Best-effort: the next decoded frame can still be captured.
+    }
   }
 
   const tracks: MediaStreamTrack[] = [videoTrack]
@@ -418,6 +447,10 @@ export async function captureNativeScreen(
         context.fillRect(0, 0, canvas.width, canvas.height)
       }
       context.drawImage(bitmap, x, y, drawWidth, drawHeight)
+      // Push the freshly drawn canvas into the capture track immediately.
+      // This is the key difference from automatic capture: it does not depend
+      // on the page being visible or on rAF/compositor ticks.
+      requestFrame()
     } catch {
       // A corrupt frame is dropped; the next one can still be drawn.
     } finally {

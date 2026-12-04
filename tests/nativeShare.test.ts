@@ -15,6 +15,7 @@ class FakeTrack {
   applyConstraints = vi.fn().mockResolvedValue(undefined)
   addEventListener = vi.fn()
   dispatchEvent = vi.fn(() => true)
+  requestFrame = vi.fn()
 
   constructor(kind: 'video' | 'audio') {
     this.kind = kind
@@ -166,12 +167,15 @@ describe('native Android screen share adapter', () => {
     expect(stream.getVideoTracks()[0]).toBe(track)
     expect(canvas.width).toBe(1280)
     expect(canvas.height).toBe(720)
-    expect(canvas.captureStream).toHaveBeenCalledWith(60)
+    // 0 = manual capture: frames are produced by requestFrame(), not by the
+    // compositor, so a hidden/backgrounded WebView keeps emitting frames.
+    expect(canvas.captureStream).toHaveBeenCalledWith(0)
 
     socket.message(new ArrayBuffer(8))
     await vi.waitFor(() => expect(createBitmap).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(context.drawImage).toHaveBeenCalledTimes(1))
     expect(createBitmap.mock.calls[0][0]).toBeInstanceOf(Blob)
+    expect(track.requestFrame).toHaveBeenCalled()
     expect(bitmap.close).toHaveBeenCalled()
 
     stopStream(stream)
@@ -182,6 +186,29 @@ describe('native Android screen share adapter', () => {
     expect(
       (globalThis as unknown as { __salaNative?: unknown }).__salaNative,
     ).toBeUndefined()
+  })
+
+  it('falls back to automatic capture when requestFrame is unavailable', async () => {
+    installBridge()
+    const { canvas, track } = makeCanvas()
+    // Older WebViews expose captureStream(frameRate) but not manual frames.
+    Reflect.deleteProperty(track, 'requestFrame')
+    installBrowserMocks(canvas)
+    const bitmap = { width: 1280, height: 720, close: vi.fn() }
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap))
+
+    const pending = captureScreen('720p')
+    const hooks = (globalThis as unknown as { __salaNative: { onReady: (json: string) => void } })
+      .__salaNative
+    hooks.onReady(readyPayload())
+
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1))
+    FakeWebSocket.instances[0].open()
+    const stream = await pending
+
+    expect(stream.getVideoTracks()).toHaveLength(1)
+    expect(canvas.captureStream).toHaveBeenNthCalledWith(1, 0)
+    expect(canvas.captureStream).toHaveBeenNthCalledWith(2, 60)
   })
 
   it('drops a frame while the previous frame is still being drawn', async () => {
