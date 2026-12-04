@@ -154,7 +154,7 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
               </li>
               <li>
                 <img className="fact-icon" src={uiIcons.sound} alt="" />
-                Áudio do sistema
+                Áudio isolado
               </li>
               <li>
                 <img className="fact-icon" src={uiIcons.brazil} alt="" />
@@ -206,8 +206,9 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
               </>
             )}
             <p>
-              Qualquer pessoa da sala compartilha a tela inteira, uma janela ou uma aba — com o
-              áudio junto. Quando mais de uma transmite, aparecem as abas Sala 1, Sala 2…
+              Compartilhe uma aba, uma janela ou a tela inteira. O áudio pode vir isolado da aba
+              ou do aplicativo (com cabo virtual) — ou do PC inteiro, se você escolher. Quando mais
+              de uma transmite, aparecem as abas Sala 1, Sala 2…
             </p>
           </article>
           <article className="feature-card panel">
@@ -246,7 +247,7 @@ export function Landing({ christmas, onCreate, onJoin }: Props) {
                 <img className="why-icon" src={uiIcons.sound} alt="" />
                 Áudio de verdade
               </strong>
-              <span>O app confere se o áudio foi capturado antes de você começar.</span>
+              <span>Escolha o modo: som isolado da aba ou do app, ou o PC inteiro.</span>
             </div>
             <div>
               <strong>

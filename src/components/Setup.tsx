@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AvatarPreview } from './AvatarPreview'
 import { uiIcons } from './icons'
 import { CHARACTERS, CHARACTER_COUNT } from '../lib/characters'
@@ -22,11 +22,15 @@ export function Setup({ mode, initialRoomId, serverError, onBack, onEnter }: Pro
   const [roomInput, setRoomInput] = useState(initialRoomId ? inviteUrl(initialRoomId) : '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // State updates are asynchronous; this ref blocks a double click in the
+  // same frame from creating two rooms at once.
+  const enteringRef = useRef(false)
 
   const isHost = mode === 'create'
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
+    if (enteringRef.current) return
     const cleanName = sanitizeName(name)
     if (!name.trim()) {
       setError('Escolha um nome para aparecer na sala.')
@@ -43,6 +47,7 @@ export function Setup({ mode, initialRoomId, serverError, onBack, onEnter }: Pro
       roomId = parsed
     }
 
+    enteringRef.current = true
     setError(null)
     setBusy(true)
     const profile: Profile = {

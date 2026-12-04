@@ -60,8 +60,11 @@ export default function App() {
     } catch {
       // Leaving is idempotent from the UI's perspective.
     }
-    window.history.replaceState(null, '', window.location.pathname)
-    setRoute({ name: 'landing' })
+    // A full reload is intentional. It releases every peer connection, relay
+    // socket and screen-capture track the previous room owned. Without this,
+    // leaving and immediately creating another room could leave the browser
+    // holding a stale capture and block the next share.
+    window.location.replace(`${window.location.pathname}${window.location.search}`)
   }
 
   let screen: ReactNode

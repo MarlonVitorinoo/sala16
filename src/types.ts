@@ -19,6 +19,15 @@ export type RoomState = {
 }
 
 /**
+ * Where the audio of a screen share came from. `tab` is isolated by the
+ * browser; `cable` is an OS virtual audio device; `system` is the whole
+ * Windows/macOS mix, always chosen explicitly. `window` is reserved for a
+ * future native per-window audio source and is never used as a silent
+ * fallback.
+ */
+export type ShareAudioSource = 'window' | 'tab' | 'cable' | 'system' | 'none'
+
+/**
  * A screen that is currently on air. The stream itself lives outside the
  * room state; the metadata travels with it so late joiners can label the
  * screen correctly.
@@ -29,6 +38,7 @@ export type ActiveShare = {
   quality: Quality
   startedAt: number
   isLocal: boolean
+  audioSource?: ShareAudioSource
 }
 
 /**

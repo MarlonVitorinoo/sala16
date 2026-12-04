@@ -26,6 +26,7 @@ import type {
   ReactionBurst,
   ReactionPayload,
   RoomState,
+  ShareAudioSource,
   ToastTone,
   VoiceStream,
 } from '../types'
@@ -45,7 +46,14 @@ import {
 } from './ids'
 import { isSeatAck, normalizeSeatRequest, SeatRequester } from './seatRequest'
 import type { SeatAck, SeatAckReason, SeatRequest } from './seatRequest'
-import { applyBitrate, applyContentHint, captureScreen, stopStream } from './media'
+import {
+  applyBitrate,
+  applyContentHint,
+  captureScreenDetailed,
+  CaptureError,
+  stopStream,
+} from './media'
+import type { CaptureOptions, CaptureResult } from './media'
 import { hasTurnServer, resolveIceServers } from './ice'
 import {
   isStaleVoiceLeave,
@@ -81,9 +89,26 @@ const INITIAL_ROOM_STATE: RoomState = {
 }
 
 const SEAT_RECONCILE_MS = 10_000
+const JOIN_TIMEOUT_MS = 25_000
 
 const HOST_ROOM_KEY = 'sala16/host-room'
 const GUEST_IDENTITY_KEY = 'sala16/guest-identity'
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
 
 function readSession(key: string): string | null {
   try {
@@ -156,10 +181,20 @@ function isQuality(value: JsonValue | undefined): value is Quality {
   return value === '720p' || value === '1080p' || value === '4k'
 }
 
+function isShareAudioSource(value: JsonValue | undefined): value is ShareAudioSource {
+  return (
+    value === 'window' ||
+    value === 'tab' ||
+    value === 'cable' ||
+    value === 'system' ||
+    value === 'none'
+  )
+}
+
 function readShareMeta(
   metadata: JsonValue | undefined,
   fallbackQuality: Quality,
-): { quality: Quality; startedAt: number } {
+): { quality: Quality; startedAt: number; audioSource?: ShareAudioSource } {
   const raw = (metadata ?? {}) as { [key: string]: JsonValue }
   return {
     quality: isQuality(raw.quality) ? raw.quality : fallbackQuality,
@@ -167,6 +202,7 @@ function readShareMeta(
       typeof raw.startedAt === 'number' && Number.isFinite(raw.startedAt)
         ? raw.startedAt
         : Date.now(),
+    audioSource: isShareAudioSource(raw.audioSource) ? raw.audioSource : undefined,
   }
 }
 
@@ -207,6 +243,13 @@ export class SalaSession {
   private profile: Profile
   private localShareQuality: Quality | null = null
   private localShareStartedAt = 0
+  private localAudioSource: ShareAudioSource | null = null
+  /**
+   * Invalidates an in-flight getDisplayMedia() when the user leaves, stops the
+   * share or starts another one. The picker itself cannot be cancelled, but the
+   * resolved stream must never be attached to a session that moved on.
+   */
+  private shareGeneration = 0
   private shares = new Map<string, ActiveShare>()
   private sharesSnapshot: ActiveShare[] = []
   private shareListeners = new Set<() => void>()
@@ -320,63 +363,85 @@ export class SalaSession {
       setup.roomId,
     ) as SalaRoom
 
-    await room.ready
-    const self = await room.getSelf()
-
-    if (options.mode === 'create') writeSession(HOST_ROOM_KEY, self.roomId)
-
-    // Rede de segurança: se um convidado ainda terminou como admin (ex.:
-    // identidade compartilhada pelo navegador), não finge que conectou.
-    if (options.mode === 'join' && !isHostReload && self.isAdmin) {
-      await room.leave().catch(() => undefined)
-      throw new Error(
-        'Este navegador já é o host desta sala. Abra o link ou o código em outra aba anônima, outro navegador ou outro dispositivo.',
+    let hostSessionWritten = false
+    try {
+      await withTimeout(
+        room.ready,
+        JOIN_TIMEOUT_MS,
+        'A sala demorou demais para responder. Verifique sua internet e tente de novo.',
       )
-    }
+      const self = await room.getSelf()
 
-    const profile = normalizeProfile({ ...options.profile, joinedAt: Date.now() })
-
-    const profileState = room.makeUserState<Profile>('profile', profile, {
-      validate: (next) =>
-        Boolean(next) &&
-        typeof next.name === 'string' &&
-        next.name.length > 0 &&
-        next.name.length <= 18 &&
-        Boolean(next.avatar),
-    })
-
-    const roomState = room.makeState<RoomState>('sala', INITIAL_ROOM_STATE, {
-      validate: (next) =>
-        Boolean(next) &&
-        typeof next.seats === 'object' &&
-        (next.quality === '720p' ||
-          next.quality === '1080p' ||
-          next.quality === '4k') &&
-        Object.values(next.seats).every(
-          (seat) => Number.isInteger(seat) && seat >= 0 && seat < SEATS.length,
-        ),
-    })
-
-    const session = new SalaSession(room, self, profileState, roomState, profile, turnConfigured)
-    await profileState.set(profile)
-
-    if (session.isHost) {
-      const current = roomState.get()
-      const seats = current?.seats ?? {}
-      const missingHostSeat = seats[self.userId] === undefined
-      if (!current || missingHostSeat) {
-        const seat = firstFreeSeat(seats)
-        await roomState.set({
-          ...INITIAL_ROOM_STATE,
-          ...current,
-          seats: seat === null ? seats : { ...seats, [self.userId]: seat },
-          startedAt: current?.startedAt ?? Date.now(),
-        })
+      if (options.mode === 'create') {
+        writeSession(HOST_ROOM_KEY, self.roomId)
+        hostSessionWritten = true
       }
-      session.ensureAllSeats()
-    }
 
-    return session
+      // Rede de segurança: se um convidado ainda terminou como admin (ex.:
+      // identidade compartilhada pelo navegador), não finge que conectou.
+      if (options.mode === 'join' && !isHostReload && self.isAdmin) {
+        throw new Error(
+          'Este navegador já é o host desta sala. Abra o link ou o código em outra aba anônima, outro navegador ou outro dispositivo.',
+        )
+      }
+
+      const profile = normalizeProfile({ ...options.profile, joinedAt: Date.now() })
+
+      const profileState = room.makeUserState<Profile>('profile', profile, {
+        validate: (next) =>
+          Boolean(next) &&
+          typeof next.name === 'string' &&
+          next.name.length > 0 &&
+          next.name.length <= 18 &&
+          Boolean(next.avatar),
+      })
+
+      const roomState = room.makeState<RoomState>('sala', INITIAL_ROOM_STATE, {
+        validate: (next) =>
+          Boolean(next) &&
+          typeof next.seats === 'object' &&
+          (next.quality === '720p' ||
+            next.quality === '1080p' ||
+            next.quality === '4k') &&
+          Object.values(next.seats).every(
+            (seat) => Number.isInteger(seat) && seat >= 0 && seat < SEATS.length,
+          ),
+      })
+
+      const session = new SalaSession(room, self, profileState, roomState, profile, turnConfigured)
+      await profileState.set(profile)
+
+      if (session.isHost) {
+        const current = roomState.get()
+        const seats = current?.seats ?? {}
+        const missingHostSeat = seats[self.userId] === undefined
+        if (!current || missingHostSeat) {
+          const seat = firstFreeSeat(seats)
+          await roomState.set({
+            ...INITIAL_ROOM_STATE,
+            ...current,
+            seats: seat === null ? seats : { ...seats, [self.userId]: seat },
+            startedAt: current?.startedAt ?? Date.now(),
+          })
+        }
+        session.ensureAllSeats()
+      }
+
+      return session
+    } catch (error) {
+      // A half-open room keeps relay sockets and peer state alive, which is
+      // exactly what breaks the next join/share. Always tear it down.
+      try {
+        await withTimeout(room.leave(), 3_000, 'room-cleanup-timeout')
+      } catch {
+        // Best effort: the error below is the one the user needs to see.
+      }
+      // A failed creation must not leave this tab claiming to be the host of a
+      // room that was never returned; otherwise the next create/join is
+      // rejected as "you are already the host".
+      if (hostSessionWritten) clearSession(HOST_ROOM_KEY)
+      throw error
+    }
   }
 
   /**
@@ -626,7 +691,12 @@ export class SalaSession {
     const current = this.shares.get(userId)
     const meta = readShareMeta(metadata, this.roomState.get()?.quality ?? '1080p')
     if (current?.stream === stream) {
-      this.upsertShare({ ...current, quality: meta.quality, startedAt: meta.startedAt })
+      this.upsertShare({
+        ...current,
+        quality: meta.quality,
+        startedAt: meta.startedAt,
+        audioSource: meta.audioSource,
+      })
       return
     }
 
@@ -636,6 +706,7 @@ export class SalaSession {
       quality: meta.quality,
       startedAt: meta.startedAt,
       isLocal: false,
+      audioSource: meta.audioSource,
     })
 
     if (this.watchedStreams.has(stream)) return
@@ -688,8 +759,11 @@ export class SalaSession {
               if (!stream) return
               const quality = this.localShareQuality ?? this.quality
               const startedAt = this.localShareStartedAt || Date.now()
+              const audioSource = this.localAudioSource ?? 'none'
               void this.room
-                .addStream(stream, { metadata: { kind: 'screen', quality, startedAt } })
+                .addStream(stream, {
+                  metadata: { kind: 'screen', quality, startedAt, audioSource },
+                })
                 .then(() => applyBitrate(this.room, stream, quality))
                 .catch(() => undefined)
             }, 1500)
@@ -984,7 +1058,12 @@ export class SalaSession {
     if (this.localStream) {
       await this.applyLiveQuality(quality)
       await this.room.addStream(this.localStream, {
-        metadata: { kind: 'screen', quality, startedAt: this.localShareStartedAt || Date.now() },
+        metadata: {
+          kind: 'screen',
+          quality,
+          startedAt: this.localShareStartedAt || Date.now(),
+          audioSource: this.localAudioSource ?? 'none',
+        },
       })
       await applyBitrate(this.room, this.localStream, quality)
     }
@@ -1041,14 +1120,40 @@ export class SalaSession {
     await this.roomState.set((prev) => ({ ...prev, locked }))
   }
 
-  async startShare(quality: Quality): Promise<MediaStream> {
+  async startShare(
+    quality: Quality,
+    options: CaptureOptions = { mode: 'window' },
+  ): Promise<CaptureResult> {
+    if (this.disposed) {
+      throw new CaptureError('invalid-state', 'A sala foi encerrada.')
+    }
     if (this.localStream) await this.stopShare()
-    const stream = await captureScreen(quality)
+
+    const generation = ++this.shareGeneration
+    let result: CaptureResult
+    try {
+      result = await captureScreenDetailed(quality, options)
+    } catch (error) {
+      // Leaving or stopping while the picker was open is a cancellation, not
+      // a capture failure the user needs to see.
+      if (this.disposed || generation !== this.shareGeneration) {
+        throw new CaptureError('cancelled', 'Compartilhamento cancelado.')
+      }
+      throw error
+    }
+
+    if (this.disposed || generation !== this.shareGeneration) {
+      stopStream(result.stream)
+      throw new CaptureError('cancelled', 'Compartilhamento cancelado.')
+    }
+
+    const stream = result.stream
     const videoTrack = stream.getVideoTracks()[0]
     if (videoTrack) {
       applyContentHint(stream, quality)
       videoTrack.addEventListener('ended', () => {
-        void this.stopShare()
+        // A stale track from a previous session/share must not stop a newer one.
+        if (this.localStream === stream) void this.stopShare()
       })
     }
 
@@ -1056,23 +1161,46 @@ export class SalaSession {
     this.localStream = stream
     this.localShareQuality = quality
     this.localShareStartedAt = startedAt
+    this.localAudioSource = result.audioSource
     this.upsertShare({
       userId: this.self.userId,
       stream,
       quality,
       startedAt,
       isLocal: true,
+      audioSource: result.audioSource,
     })
 
     try {
-      await this.room.addStream(stream, { metadata: { kind: 'screen', quality, startedAt } })
+      await this.room.addStream(stream, {
+        metadata: {
+          kind: 'screen',
+          quality,
+          startedAt,
+          audioSource: result.audioSource,
+        },
+      })
     } catch (error) {
-      this.localStream = null
-      this.localShareQuality = null
-      this.localShareStartedAt = 0
-      this.removeShare(this.self.userId)
+      if (this.localStream === stream) {
+        this.localStream = null
+        this.localShareQuality = null
+        this.localShareStartedAt = 0
+        this.localAudioSource = null
+        this.removeShare(this.self.userId)
+      }
       stopStream(stream)
       throw error
+    }
+
+    // leave()/stopShare() may have run while addStream() was negotiating.
+    if (this.disposed || generation !== this.shareGeneration || this.localStream !== stream) {
+      try {
+        this.room.removeStream(stream)
+      } catch {
+        // The room may already be gone.
+      }
+      stopStream(stream)
+      throw new CaptureError('cancelled', 'Compartilhamento cancelado.')
     }
 
     await applyBitrate(this.room, stream, quality)
@@ -1083,23 +1211,39 @@ export class SalaSession {
     window.setTimeout(retry, 1500)
     window.setTimeout(retry, 5000)
 
-    if (this.isHost) {
-      await this.roomState.set((prev) => ({ ...prev, sharing: true, quality }))
+    if (this.isHost && !this.disposed) {
+      try {
+        await this.roomState.set((prev) => ({ ...prev, sharing: true, quality }))
+      } catch {
+        // The room can disappear between the capture and this update.
+      }
     }
-    return stream
+    return result
   }
 
   async stopShare() {
+    // Invalidate any getDisplayMedia() still waiting for the user.
+    ++this.shareGeneration
     const stream = this.localStream
-    if (!stream) return
     this.localStream = null
     this.localShareQuality = null
     this.localShareStartedAt = 0
+    this.localAudioSource = null
     this.removeShare(this.self.userId)
-    this.room.removeStream(stream)
-    stopStream(stream)
-    if (this.isHost) {
-      await this.roomState.set((prev) => ({ ...prev, sharing: false }))
+    if (stream) {
+      try {
+        this.room.removeStream(stream)
+      } catch {
+        // Leaving the room may already have torn the peer connections down.
+      }
+      stopStream(stream)
+    }
+    if (this.isHost && !this.disposed) {
+      try {
+        await this.roomState.set((prev) => ({ ...prev, sharing: false }))
+      } catch {
+        // A room that is already closing cannot persist this update.
+      }
     }
   }
 
@@ -1110,8 +1254,10 @@ export class SalaSession {
   }
 
   async leave() {
+    if (this.disposed) return
     this.disposed = true
     ++this.voiceJoinToken
+    ++this.shareGeneration
     if (this.hostLeftTimer) clearTimeout(this.hostLeftTimer)
     this.seatRequester?.dispose()
     this.seatRequester = null
@@ -1119,8 +1265,12 @@ export class SalaSession {
       clearInterval(this.seatReconcileTimer)
       this.seatReconcileTimer = null
     }
-    await this.leaveVoice()
-    await this.stopShare()
+
+    // One cleanup failure must never keep the relay sockets or the camera/
+    // screen tracks alive. A leaked room is exactly what makes the next
+    // "create room" fail to connect or share.
+    await Promise.allSettled([this.leaveVoice(), this.stopShare()])
+
     for (const unsub of this.unsubs) {
       try {
         unsub()
@@ -1130,7 +1280,16 @@ export class SalaSession {
     }
     this.unsubs.length = 0
     this.eventListeners.clear()
-    await this.room.leave()
+
+    try {
+      await withTimeout(this.room.leave(), 5_000, 'room-leave-timeout')
+    } catch {
+      // The sockets may already be closed; the UI is leaving anyway.
+    }
+
+    if (readSession(HOST_ROOM_KEY) === this.self.roomId) {
+      clearSession(HOST_ROOM_KEY)
+    }
   }
 
   get quality(): Quality {
